@@ -70,6 +70,7 @@
     ⏸ Камер зогссон — XIAO-гийн товчийг нэг дарж эсвэл "Камер эхлүүлэх"-ийг дарж эхлүүлнэ
   </div>
   <div id="status">Холбогдоогүй</div>
+  <div id="camLine" style="display:none; margin-top:8px; font-size:17px; color:#e5e7eb; background:#0d1014; border-radius:8px; padding:8px 10px"></div>
   <div id="progress"><div></div></div>
 </div>
 
@@ -516,6 +517,7 @@ async function onDisconnected() {
   txChar = null; rxChar = null; cur = null;
   espPaused = false;
   showCamState();
+  $('camLine').style.display = 'none';
   setProgress(null);
   $('btnShot').disabled = true;
   $('btnConnect').textContent = 'Камерт холбогдох';
@@ -571,6 +573,11 @@ function onPacket(ev) {
     rememberId(id, 'send');
     log('Илгээ дохио ирлээ (' + u8[2] + ' зураг)');
     solve();
+
+  } else if (type === 0x12) {                       // камерын төлөв (текст)
+    const el = $('camLine');
+    el.textContent = 'Камер: ' + new TextDecoder().decode(u8.subarray(1));
+    el.style.display = 'block';
 
   } else if (type === 0x11 && u8.length >= 4) {    // төлөв
     espBatch = u8[1]; espQueue = u8[2];
