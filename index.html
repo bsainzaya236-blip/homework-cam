@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Холболтын туршилт</title>
+<style>
+body{font-family:-apple-system,sans-serif;font-size:18px;margin:16px;}
+input,button{font-size:18px;width:100%;padding:10px;margin:6px 0;box-sizing:border-box;}
+#log{white-space:pre-wrap;background:#f2f2f2;padding:10px;border-radius:8px;min-height:80px;}
+</style>
+</head>
+<body>
+<h2>Холболтын туршилт</h2>
+<p>1) API түлхүүрээ оруулна. Зөвхөн энэ утсанд хадгалагдана.</p>
+<input id="key" type="password" placeholder="sk-...">
+<button id="save">Түлхүүр хадгалах</button>
+<p>2) Туршилт:</p>
+<button id="ble">Bluetooth шалгах</button>
+<button id="ai">AI руу тест илгээх</button>
+<div id="log"></div>
+<script>
+// Мэдээллийг доорх хайрцагт нэмж бичнэ
+function log(t){ document.getElementById('log').textContent += t + '\n'; }
+ 
+const KEY_NAME = 'qwen_key';
+ 
+// Өмнө хадгалсан түлхүүрийг ачаална
+try {
+  const k = localStorage.getItem(KEY_NAME);
+  if (k) document.getElementById('key').value = k;
+} catch (e) {}
+ 
+// "Түлхүүр хадгалах" товч: түлхүүрийг зөвхөн энэ утсанд хадгална
+document.getElementById('save').onclick = () => {
+  try {
+    localStorage.setItem(KEY_NAME, document.getElementById('key').value.trim());
+    log('Түлхүүр хадгалагдлаа.');
+  } catch (e) {
+    log('Хадгалж чадсангүй: ' + e);
+  }
+};
+ 
+// "Bluetooth шалгах" товч: энэ браузер Bluetooth дэмждэг эсэхийг шалгана
+document.getElementById('ble').onclick = () => {
+  if (navigator.bluetooth) log('Bluetooth: БОЛНО ✔');
+  else log('Bluetooth: БОЛОХГҮЙ ✘ (энэ хуудсыг Bluefy дотор нээ)');
+};
+ 
+// "AI руу тест илгээх" товч: Qwen руу жижиг текст хүсэлт илгээнэ.
+// Хариу ирвэл утаснаас AI руу шууд хүсэлт явуулж болно гэсэн үг.
+document.getElementById('ai').onclick = async () => {
+  const key = document.getElementById('key').value.trim();
+  if (!key) { log('Эхлээд түлхүүрээ оруул.'); return; }
+  log('AI руу илгээж байна...');
+  try {
+    const r = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'qwen3-vl-plus',
+        messages: [{ role: 'user', content: [{ type: 'text', text: '1+1=? Answer with the number only.' }] }]
+      })
+    });
+    const t = await r.text();
+    if (r.ok) {
+      try {
+        const j = JSON.parse(t);
+        log('AI: АЖИЛЛАЖ БАЙНА ✔ Хариу: ' + j.choices[0].message.content);
+      } catch (e) {
+        log('Хариу ирсэн ч уншиж чадсангүй: ' + t.slice(0, 200));
+      }
+    } else {
+      log('AI-аас алдаа ирлээ (' + r.status + '): ' + t.slice(0, 200));
+    }
+  } catch (e) {
+    log('AI: ХААГДЛАА ✘ (браузераас хүсэлт явуулахыг зөвшөөрөхгүй байж магадгүй)\n' + e);
+  }
+};
+</script>
+</body>
+</html>
+ 
