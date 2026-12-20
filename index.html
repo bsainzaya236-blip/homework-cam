@@ -31,6 +31,7 @@
   .th.sending { outline:2px solid var(--acc); }
   #answer { font-size:var(--afs, 24px); line-height:1.6; word-break:break-word; min-height:40px; }
   #answer .sec { font-weight:700; color:#93c5fd; margin:10px 0 4px; }
+  #answer .sub { font-weight:700; color:#fcd34d; margin:8px 0 2px; }
   #answer mjx-container { font-size:105% !important; }
   #answer mjx-container[display="true"] { overflow-x:auto; overflow-y:hidden; }
   #ainfo { font-size:14px; color:var(--dim); margin-bottom:6px; }
@@ -60,6 +61,10 @@
   <div class="row">
     <button id="btnConnect" class="primary">Камерт холбогдох</button>
     <button id="btnShot" disabled>Зураг авах</button>
+    <button id="btnResume" style="display:none">Камер эхлүүлэх</button>
+  </div>
+  <div id="camState" style="display:none; margin-top:8px; font-size:16px; color:#fbbf24">
+    ⏸ Камер зогссон — XIAO-гийн товчийг нэг дарж эсвэл "Камер эхлүүлэх"-ийг дарж эхлүүлнэ
   </div>
   <div id="status">Холбогдоогүй</div>
   <div id="progress"><div></div></div>
@@ -114,19 +119,24 @@ const MAX_PHOTOS   = 10;
 const API_URL   = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
 const MODEL     = 'qwen3-vl-plus';
 const KEY_NAME  = 'qwen_key';          // localStorage-ийн нэр (repo-д түлхүүр хэзээ ч бичихгүй)
-const API_TIMEOUT_MS = 180000;
+const API_TIMEOUT_MS = 300000;        // нийт хугацаа (5 мин)
+const API_IDLE_TIMEOUT_MS = 90000;    // өгөгдөл ирэхгүй байх дээд хугацаа
+const ENHANCE_IMAGES = true;         // илгээхийн өмнө тодролыг сайжруулах (false = анхны зураг)
 const STEP_MAX_LINES = 5;              // товч бодолтын мөрийн дээд тоо (бодлого бүрт)
 
 // AI-д өгөх заавар (хялбаршуулсан хятадаар хариулна)
-const SYSTEM_PROMPT = String.raw`你是一名认真负责的作业辅导老师。用户发来的图片是作业题目，可能有多张，按顺序为图1、图2……。请识别图片中的所有题目并逐一解答。
+// 答案按作业里原有的大题类型和题号排列（例如 计算题 1、简答题 1、综合题 2），不按图片/页码
+const SYSTEM_PROMPT = String.raw`你是一名认真负责的作业辅导老师。用户发来的图片是作业的几页（可能有多张）。请识别所有题目并逐一解答。
+最重要的规则：答案必须按照作业中原有的大题类型和题号来组织，绝对不要按图片顺序或页码编号，不要出现“图1”“第1页”这样的字样。
 输出要求（必须严格遵守）：
 1. 全部使用简体中文。
-2. 第一行写“【最终答案】”，下面每题一行：题号 + 最终答案。
-3. 然后写一行“【简要过程】”，下面每题写关键步骤，每题不超过${STEP_MAX_LINES}行。
-4. 数学公式一律用 LaTeX：行内公式用 \( ... \)，单独成行的公式用 \[ ... \]。
-5. 不要使用 Markdown（不要 **、#、表格、代码块）。
-6. 题号使用图片中原有的题号；没有题号时用“图1-1、图1-2”这样编号。
-7. 看不清的地方写“（看不清）”，不要编造。`;
+2. 第一行写“【最终答案】”。下面按大题分组：先写大题名称（与作业原文一致，例如“一、计算题”“二、简答题”“三、综合题”），名称单独一行；下面每小题一行：原题号 + 最终答案，例如“1. \( x=2 \)”。
+3. 然后写一行“【简要过程】”。下面每小题写“大题名称 + 题号：”开头（例如“计算题 1：”），后面写关键步骤，每题不超过${STEP_MAX_LINES}行。
+4. 同一道题分在两张图片上时，合并成一道题回答；同一道题在几张图片里重复出现时，只回答一次。
+5. 作业里没有大题名称时，只写原题号；原题也没有题号时，按出现顺序写 1、2、3。
+6. 数学公式一律用 LaTeX：行内公式用 \( ... \)，单独成行的公式用 \[ ... \]。
+7. 不要使用 Markdown（不要 **、#、表格、代码块）。
+8. 看不清的地方写“（看不清）”，不要编造。`;
 
 // ============================================================
 // ТӨЛӨВ
@@ -137,7 +147,7 @@ let photos = [];                // {id, crc, bytes, url, sending}
 let cur = null;                 // одоо хүлээн авч буй зураг
 const seen = new Map();         // id -> crc (давхар ирсэн зургийг танихад)
 let busy = false;               // AI хүсэлт явж байна
-let espBatch = 0, espQueue = 0;
+let espBatch = 0, espQueue = 0, espPaused = false;
 let wakeLock = null;
 
 const $ = (id) => document.getElementById(id);
@@ -288,6 +298,8 @@ async function connectGatt() {
 // Салсан үед: хүссэн хэвээр бол дахин холбогдохыг оролдоно
 async function onDisconnected() {
   txChar = null; rxChar = null; cur = null;
+  espPaused = false;
+  showCamState();
   setProgress(null);
   $('btnShot').disabled = true;
   $('btnConnect').textContent = 'Камерт холбогдох';
@@ -346,7 +358,9 @@ function onPacket(ev) {
 
   } else if (type === 0x11 && u8.length >= 4) {    // төлөв
     espBatch = u8[1]; espQueue = u8[2];
+    espPaused = u8.length >= 5 && u8[4] === 1;    // v2: камер зогссон эсэх
     updateCount();
+    showCamState();
   }
 }
 
@@ -398,6 +412,14 @@ function updateCount() {
   $('btnClear').disabled = busy || n === 0;
 }
 
+// Камер зогссон эсэхийг харуулах
+function showCamState() {
+  const connected = !!(device && device.gatt.connected);
+  const show = connected && espPaused;
+  $('camState').style.display = show ? 'block' : 'none';
+  $('btnResume').style.display = show ? '' : 'none';
+}
+
 // Жижиг зургуудыг дахин зурах
 function renderThumbs() {
   const box = $('thumbs');
@@ -440,6 +462,136 @@ function clearPhotos() {
 // AI ХҮСЭЛТ
 // ============================================================
 
+// Зургийн тодролыг сайжруулна: хар цагаан болгоод, хамгийн бараан/цайвар 1%-аар
+// тодролыг сунгана (саарал бүдэг цаасыг цагаан, текстийг хар болгоно).
+// Алдаа гарвал анхны зургийг буцаана.
+async function enhanceToBase64(bytes) {
+  if (!ENHANCE_IMAGES) return toBase64(bytes);
+  try {
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    const img = await new Promise((ok, bad) => {
+      const im = new Image();
+      im.onload = () => ok(im);
+      im.onerror = () => bad(new Error('зураг уншигдсангүй'));
+      im.src = url;
+    });
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d');
+    cx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    const id = cx.getImageData(0, 0, w, h);
+    const d = id.data;
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < d.length; i += 4) {
+      const y = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+      d[i] = y;               // гэрэлтэлтийг түр хадгална
+      hist[y]++;
+    }
+    const total = w * h;
+    let lo = 0, hi = 255, acc = 0;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * 0.01) { lo = v; break; } }
+    acc = 0;
+    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.01) { hi = v; break; } }
+    if (hi - lo < 20) return toBase64(bytes);   // бараг нэг өнгөтэй бол хэвээр нь
+    const lut = new Uint8Array(256);
+    for (let v = 0; v < 256; v++) {
+      const t = Math.round((v - lo) * 255 / (hi - lo));
+      lut[v] = t < 0 ? 0 : t > 255 ? 255 : t;
+    }
+    for (let i = 0; i < d.length; i += 4) {
+      const v = lut[d[i]];
+      d[i] = v; d[i + 1] = v; d[i + 2] = v;
+    }
+    cx.putImageData(id, 0, 0);
+    const dataUrl = cv.toDataURL('image/jpeg', 0.9);
+    cv.width = 1; cv.height = 1;                  // санах ойг чөлөөлнө
+    const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+    return b64.length > 100 ? b64 : toBase64(bytes);
+  } catch (e) {
+    log('Тодрол сайжруулж чадсангүй: ' + e.message);
+    return toBase64(bytes);
+  }
+}
+
+// SSE ("data: {...}") мөрүүдийг уншиж, AI-ийн бичсэн текстийг нэмнэ
+function parseSSELines(lines, state) {
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line.startsWith('data:')) continue;
+    const s = line.slice(5).trim();
+    if (s === '[DONE]') { state.done = true; continue; }
+    let j;
+    try { j = JSON.parse(s); } catch (e) { continue; }
+    if (j.error) throw new Error(j.error.message || 'AI алдаа');
+    const ch = j.choices && j.choices[0];
+    const c = ch && ch.delta && ch.delta.content;
+    if (typeof c === 'string') state.text += c;
+  }
+}
+
+// Нэг удаагийн AI хүсэлт (урсгалаар). Хариуны текстийг буцаана.
+async function requestAI(key, content, onText) {
+  const ctrl = new AbortController();
+  let idleTimer = null;
+  const kick = () => {                       // өгөгдөл ирэх бүрд хугацааг сунгана
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => ctrl.abort(), API_IDLE_TIMEOUT_MS);
+  };
+  const totalTimer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  kick();
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify({
+        model: MODEL,
+        stream: true,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content }
+        ]
+      }),
+      signal: ctrl.signal
+    });
+    kick();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const m = (data.error && data.error.message) || data.message || ('HTTP ' + res.status);
+      const err = new Error(m);
+      err.http = true;
+      throw err;
+    }
+    const state = { text: '', done: false };
+    if (res.body && res.body.getReader) {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        kick();
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split('\n');
+        buf = parts.pop();
+        const before = state.text.length;
+        parseSSELines(parts, state);
+        if (state.text.length !== before) onText(state.text);
+      }
+      if (buf) parseSSELines([buf], state);
+    } else {
+      // Урсгал дэмжихгүй хөтөч: бүгдийг нэг дор уншина
+      parseSSELines((await res.text()).split('\n'), state);
+    }
+    if (!state.text) throw new Error('Хоосон хариу ирлээ');
+    return state.text;
+  } finally {
+    clearTimeout(idleTimer);
+    clearTimeout(totalTimer);
+  }
+}
+
 // Бүх зургийг нэг хүсэлтээр qwen3-vl-plus руу явуулна
 async function solve() {
   if (busy) { log('AI хүсэлт аль хэдийн явж байна'); return; }
@@ -457,40 +609,40 @@ async function solve() {
   batch.forEach(p => { p.sending = true; });
   renderThumbs();
   reportCount();
-  $('ainfo').textContent = batch.length + ' зураг AI руу явж байна…';
   $('answer').innerHTML = '';
   const t0 = Date.now();
 
-  const content = batch.map(p => ({
-    type: 'image_url',
-    image_url: { url: 'data:image/jpeg;base64,' + toBase64(p.bytes) }
-  }));
-  content.push({ type: 'text', text: '共' + batch.length + '张图片，请按要求解答。' });
-
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
-
   try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content }
-        ]
-      }),
-      signal: ctrl.signal
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const m = (data.error && data.error.message) || data.message || ('HTTP ' + res.status);
-      throw new Error(m);
+    // 1) Зургуудыг тодруулж бэлдэнэ
+    const content = [];
+    for (let i = 0; i < batch.length; i++) {
+      $('ainfo').textContent = 'Зураг бэлдэж байна ' + (i + 1) + '/' + batch.length + '…';
+      const b64 = await enhanceToBase64(batch[i].bytes);
+      content.push({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64 } });
     }
-    let text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (Array.isArray(text)) text = text.map(x => x.text || '').join('\n');
-    if (!text) throw new Error('Хоосон хариу ирлээ');
+    content.push({ type: 'text', text: '共' + batch.length + '张图片，请按要求解答。' });
+    const kb = Math.round(content.reduce((s, c) => s + (c.image_url ? c.image_url.url.length : 0), 0) * 0.75 / 1024);
+    log('Илгээх хэмжээ ~' + kb + ' КБ');
+
+    // 2) AI руу явуулна (сүлжээний алдаа гарвал нэг удаа дахин оролдоно)
+    let text = null;
+    for (let attempt = 1; attempt <= 2 && text === null; attempt++) {
+      $('ainfo').textContent = batch.length + ' зураг AI руу явж байна…' + (attempt > 1 ? ' (дахин оролдлого)' : '');
+      let gotAny = false;
+      try {
+        text = await requestAI(key, content, (partial) => {
+          gotAny = true;
+          $('ainfo').textContent = 'AI бичиж байна… ' + Math.round((Date.now() - t0) / 1000) + ' сек';
+          $('answer').innerHTML = escapeHtml(partial).replace(/\n/g, '<br>');
+        });
+      } catch (e) {
+        const net = !e.http && e.name !== 'AbortError' && !gotAny;
+        log('AI оролдлого ' + attempt + ': ' + (e.name || '') + ' ' + e.message +
+            ' (' + Math.round((Date.now() - t0) / 1000) + ' сек)');
+        if (!net || attempt === 2) throw e;
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
 
     const sec = Math.round((Date.now() - t0) / 1000);
     const info = batch.length + ' зураг · ' + sec + ' сек · ' + new Date().toTimeString().slice(0, 5);
@@ -502,13 +654,13 @@ async function solve() {
     photos = photos.filter(p => !batch.includes(p));
     setStatus('Хариу ирлээ', 'ok');
   } catch (e) {
-    const msg = e.name === 'AbortError' ? 'Хугацаа хэтэрлээ' : e.message;
+    const sec = Math.round((Date.now() - t0) / 1000);
+    const msg = (e.name === 'AbortError' ? 'Хугацаа хэтэрлээ' : e.message) + ' (' + sec + ' сек)';
     $('ainfo').textContent = 'Алдаа: ' + msg + ' — зургууд хадгалагдсан, "Илгээх"-ийг дахин дарна уу.';
     setStatus('AI алдаа: ' + msg, 'bad');
     log('AI алдаа: ' + msg);
     batch.forEach(p => { p.sending = false; });
   } finally {
-    clearTimeout(timer);
     busy = false;
     renderThumbs();
     reportCount();
@@ -526,6 +678,7 @@ function showAnswer(text, info) {
     .replace(/\*\*(.+?)\*\*/g, '$1')                       // Markdown тодруулгыг арилгана
     .replace(/^#+\s*/gm, '')
     .replace(/【([^】]+)】/g, '<div class="sec">【$1】</div>')
+    .replace(/^\s*([一二三四五六七八九十]+[、.．][^\n]*)$/gm, '<div class="sub">$1</div>')  // 大题名称
     .replace(/\n/g, '<br>')
     .replace(/(<\/div>)<br>/g, '$1');
   const el = $('answer');
@@ -568,7 +721,8 @@ function getFontSize() { return parseInt(localStorage.getItem('answer_fs') || '2
 // ЭХЛЭЛ
 // ============================================================
 $('btnConnect').onclick = connectClicked;
-$('btnShot').onclick = () => sendCmd('P');
+$('btnShot').onclick = () => sendCmd('P');       // зогссон бол эхлүүлээд зураг авна
+$('btnResume').onclick = () => sendCmd('R');     // зөвхөн эхлүүлнэ
 $('btnSolve').onclick = solve;
 $('btnClear').onclick = () => { if (confirm('Илгээгээгүй бүх зургийг устгах уу?')) clearPhotos(); };
 $('btnBigger').onclick = () => setFontSize(getFontSize() + 2);
