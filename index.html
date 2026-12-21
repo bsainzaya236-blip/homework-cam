@@ -29,6 +29,18 @@
   .th .x { position:absolute; right:0; top:0; width:24px; height:24px; padding:0; font-size:14px;
            background:rgba(0,0,0,.6); border-radius:0 0 0 6px; }
   .th.sending { outline:2px solid var(--acc); }
+  .topbar { display:flex; justify-content:space-between; align-items:center; }
+  button.mini { font-size:15px; padding:6px 10px; border-radius:8px; }
+  .battbadge { font-size:14px; color:var(--dim); background:var(--card); padding:4px 8px; border-radius:8px; }
+  .battbadge.low { color:var(--bad); }
+  .overlay { position:fixed; inset:0; z-index:50; background:var(--bg); overflow-y:auto;
+             -webkit-overflow-scrolling:touch; padding:calc(10px + env(safe-area-inset-top)) 14px 20px; }
+  .ohead { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:center;
+           gap:8px; background:var(--bg); padding:6px 0 8px; border-bottom:1px solid #2d3540; margin-bottom:8px; }
+  .ohead #ainfo { margin:0; flex:1; min-width:0; }
+  .hitem { background:var(--card); border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .hitem .ht { font-size:13px; color:var(--dim); }
+  .hitem .hx { font-size:16px; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #answer { font-size:var(--afs, 24px); line-height:1.6; word-break:break-word; min-height:40px; }
   #answer .sec { font-weight:700; color:#93c5fd; margin:10px 0 4px; }
   #answer .sub { font-weight:700; color:#fcd34d; margin:8px 0 2px; }
@@ -37,6 +49,10 @@
   #answer .tbl { border-collapse:collapse; margin:0 auto; background:#fff; color:#111; font-size:0.8em; }
   #answer .tbl th, #answer .tbl td { border:1px solid #555; padding:4px 10px; text-align:center; }
   #answer .tbl th { background:#e5e7eb; }
+  #answer .codebox { position:relative; text-align:left; }
+  #answer .codebox pre.code { font-family:Menlo, "SF Mono", Consolas, monospace; font-size:0.62em; line-height:1.45;
+           white-space:pre; overflow-x:auto; margin:0; padding:30px 4px 4px; color:#e5e7eb; }
+  #answer .copybtn { position:absolute; top:6px; right:6px; font-size:12px; padding:4px 8px; }
   #answer .fig pre { text-align:left; font-size:14px; white-space:pre-wrap; margin:0; }
   #answer mjx-container { font-size:105% !important; }
   #answer mjx-container[display="true"] { overflow-x:auto; overflow-y:hidden; }
@@ -61,17 +77,23 @@
 </head>
 <body>
 
-<h1>📷 Даалгаврын камер</h1>
+<div class="topbar">
+  <h1>📷 Даалгаврын камер</h1>
+  <span class="row" style="gap:6px">
+    <span id="batt" class="battbadge" style="display:none"></span>
+    <button id="btnHist" class="mini" title="Хариуны түүх">🕘</button>
+  </span>
+</div>
 
 <div class="card">
   <div class="row">
     <button id="btnConnect" class="primary">Камерт холбогдох</button>
     <button id="btnShot" disabled>Зураг авах</button>
-    <button id="btnResume" style="display:none">Камер эхлүүлэх</button>
   </div>
-  <div id="camState" style="display:none; margin-top:8px; font-size:16px; color:#fbbf24">
-    ⏸ Камер зогссон — XIAO-гийн товчийг нэг дарж эсвэл "Камер эхлүүлэх"-ийг дарж эхлүүлнэ
-  </div>
+  <!-- Илгээсний дараа камер зогсоно: энэ том товчоор дахин зураг авч эхэлнэ -->
+  <button id="btnResume" style="display:none; width:100%; margin-top:10px; padding:16px; font-size:20px; font-weight:700; background:#16a34a; color:#fff; border:none; border-radius:12px">▶ Үргэлжлүүлэн зураг авах</button>
+  <!-- Камерт дамжуулж дуусаагүй зураг байвал л харуулна -->
+  <div id="camState" style="display:none; margin-top:8px; font-size:16px; color:#93c5fd"></div>
   <div id="status">Холбогдоогүй</div>
   <div id="camLine" style="display:none; margin-top:8px; font-size:17px; color:#e5e7eb; background:#0d1014; border-radius:8px; padding:8px 10px"></div>
   <div id="progress"><div></div></div>
@@ -88,15 +110,34 @@
   <div id="thumbs"></div>
 </div>
 
-<div class="card">
-  <div class="row" style="justify-content:space-between">
-    <div id="ainfo">Хариу энд гарна</div>
-    <span class="row">
-      <button id="btnSmaller">A−</button>
-      <button id="btnBigger">A+</button>
+<div class="card" id="lastCard" style="display:none">
+  <button id="btnOpenLast" style="width:100%">📄 Сүүлийн хариуг нээх</button>
+</div>
+
+<!-- Хариу: бүтэн дэлгэц. Зөвхөн дээд буланд жижиг товчнууд — санамсаргүй дарагдахгүй -->
+<div id="reader" class="overlay" style="display:none">
+  <div class="ohead">
+    <div id="ainfo">Хариу</div>
+    <span class="row" style="gap:6px; flex-wrap:nowrap">
+      <button id="btnSmaller" class="mini">A−</button>
+      <button id="btnBigger" class="mini">A+</button>
+      <button id="btnCloseReader" class="mini">✕</button>
     </span>
   </div>
   <div id="answer"></div>
+  <div style="height:40vh"></div>
+</div>
+
+<!-- Хариуны түүх -->
+<div id="hist" class="overlay" style="display:none">
+  <div class="ohead">
+    <div style="font-size:18px; font-weight:700">🕘 Хариуны түүх</div>
+    <button id="btnCloseHist" class="mini">✕</button>
+  </div>
+  <div id="histList"></div>
+  <div style="margin-top:30px; text-align:center">
+    <button id="btnHistClear" class="mini" style="font-size:13px; opacity:.6">Түүхийг бүгдийг устгах</button>
+  </div>
 </div>
 
 <div class="card">
@@ -126,10 +167,10 @@ const MAX_PHOTOS   = 10;
 const API_URL   = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
 const MODEL     = 'qwen3-vl-plus';
 const KEY_NAME  = 'qwen_key';          // localStorage-ийн нэр (repo-д түлхүүр хэзээ ч бичихгүй)
-const API_TIMEOUT_MS = 300000;        // нийт хугацаа (5 мин)
-const API_IDLE_TIMEOUT_MS = 90000;    // өгөгдөл ирэхгүй байх дээд хугацаа
+const API_TIMEOUT_MS = 600000;        // нийт хугацаа (10 мин) — бодох горим удаан
+const API_IDLE_TIMEOUT_MS = 120000;   // өгөгдөл ирэхгүй байх дээд хугацаа
+const THINKING = true;                // бодох горим: AI хариулахаасаа өмнө бодно (удаан ч илүү зөв)
 const ENHANCE_IMAGES = true;         // илгээхийн өмнө тодролыг сайжруулах (false = анхны зураг)
-const STEP_MAX_LINES = 5;
 const DEDUPE_ON = true;                // утсан дээр давхар хуудсыг хасах              // товч бодолтын мөрийн дээд тоо (бодлого бүрт)
 
 // AI-д өгөх заавар (хялбаршуулсан хятадаар хариулна)
@@ -137,16 +178,27 @@ const DEDUPE_ON = true;                // утсан дээр давхар ху�
 const SYSTEM_PROMPT = String.raw`你是一名认真负责的作业辅导老师。用户发来的图片是作业的几页（可能有多张）。请识别所有题目并逐一解答。
 最重要的规则：答案必须按照作业中原有的大题类型和题号来组织，绝对不要按图片顺序或页码编号，不要出现“图1”“第1页”这样的字样。
 输出要求（必须严格遵守）：
-1. 全部使用简体中文。
+1. 使用简体中文。但题目要求用其他语言作答时（例如英语作文、英译汉/汉译英），按题目要求的语言写。
 2. 第一行写“【最终答案】”。下面按大题分组：先写大题名称（与作业原文一致，例如“一、计算题”“二、简答题”“三、综合题”），名称单独一行；下面每小题一行：原题号 + 最终答案，例如“1. \( x=2 \)”。
-3. 然后写一行“【简要过程】”。下面每小题写“大题名称 + 题号：”开头（例如“计算题 1：”），后面写关键步骤，每题不超过${STEP_MAX_LINES}行。
+3. 然后写一行“【简要过程】”。下面每小题写“大题名称 + 题号：”开头（例如“计算题 1：”），后面像学生在作业本上那样写出解题的主要步骤：用到的公式或原理、代入的数值、关键的计算或推理、得出结论。不限行数，按题目需要写：简单题一两行即可，复杂的计算题、综合题把主要步骤写清楚。不要写多余的解释和重复的话，也不要省略得让人看不懂。
 4. 同一道题分在两张图片上时，合并成一道题回答；同一道题在几张图片里重复出现时，只回答一次。
 5. 作业里没有大题名称时，只写原题号；原题也没有题号时，按出现顺序写 1、2、3。
 6. 数学公式一律用 LaTeX：行内公式用 \( ... \)，单独成行的公式用 \[ ... \]。
 7. 不要使用 Markdown（不要 **、#、表格、代码块）。
 8. 看不清的地方写“（看不清）”，不要编造。
-9. 同一页常常被拍了好几次（位置、大小、角度不同）。这些是同一批题目，只按原题号回答一次，绝对不要因为重复的照片编出新的题号或新的大题。
-10. 需要画图的题，在答案里用下面三种格式之一给出图，网页会自动画出来（格式外不要写别的符号）：
+9. 写作类题目（作文、写一篇短文/报告/总结/心得、论述题、材料分析、翻译等）：在【最终答案】里该题号下直接写出完整的文章或答案，可以分段，满足题目要求的字数、格式和文体；不要压缩成一行，也不要只写提纲。这类题在【简要过程】里只写一行“写作思路：……”。
+9b. 常见题型的答案写法：选择题写选项字母和选项内容（例如“1. B（2PSK）”），多选题写出全部正确选项；判断题写 √ 或 ×；填空题按空的顺序写，每空用 ①②③ 标出；连线题/匹配题写成“1—C，2—A，3—B”；排序题写出完整顺序。这些题的【简要过程】每题写一句理由即可。
+9c. 编程题（程序设计、程序填空、写函数、汇编等）：代码一律放在下面的格式里，保留缩进，语言与题目一致（C、C++、Python、Java、ARM/8051 汇编等），可以有简短注释：
+[[代码]]
+int add(int a, int b) {
+    return a + b;
+}
+[[/代码]]
+程序填空题先按 ①② 写出每个空，再给出完整代码。
+9d. 证明题、推导题、分析论述题：完整的证明或推导过程就是答案，写在【最终答案】该题号下，步骤清楚，最后写结论；【简要过程】里只写一行“思路：……”。
+9e. 计算题的结果写上单位，需要保留小数时按题目要求。
+10. 同一页常常被拍了好几次（位置、大小、角度不同）。这些是同一批题目，只按原题号回答一次，绝对不要因为重复的照片编出新的题号或新的大题。
+11. 需要画图的题，在答案里用下面三种格式之一给出图，网页会自动画出来（格式外不要写别的符号）：
 (a) 树、图、哈夫曼树、流程图：
 [[图]]
 graph TD
@@ -964,6 +1016,7 @@ function onPacket(ev) {
   } else if (type === 0x11 && u8.length >= 4) {    // төлөв
     espBatch = u8[1]; espQueue = u8[2];
     espPaused = u8.length >= 5 && u8[4] === 1;    // v2: камер зогссон эсэх
+    if (u8.length >= 8) showBattery(u8[5], dv.getUint16(6, true));
     updateCount();
     showCamState();
   }
@@ -1069,12 +1122,19 @@ function updateCount() {
   $('btnClear').disabled = busy || n === 0;
 }
 
-// Камер зогссон эсэхийг харуулах
+// Камер зогссон үед: том "Үргэлжлүүлэн зураг авах" товчийг харуулна.
+// Камерт дамжуулж дуусаагүй зураг байвал "ирмэгц AI руу явна" гэж мэдэгдэнэ.
 function showCamState() {
   const connected = !!(device && device.gatt.connected);
   const show = connected && espPaused;
-  $('camState').style.display = show ? 'block' : 'none';
-  $('btnResume').style.display = show ? '' : 'none';
+  $('btnResume').style.display = show ? 'block' : 'none';
+  const el = $('camState');
+  if (show && espQueue > 0) {
+    el.textContent = '📤 Үлдсэн ' + espQueue + ' зураг ирмэгц AI руу автоматаар явна…';
+    el.style.display = 'block';
+  } else {
+    el.style.display = 'none';
+  }
 }
 
 // Жижиг зургуудыг дахин зурах
@@ -1185,11 +1245,13 @@ function parseSSELines(lines, state) {
     const ch = j.choices && j.choices[0];
     const c = ch && ch.delta && ch.delta.content;
     if (typeof c === 'string') state.text += c;
+    const r = ch && ch.delta && ch.delta.reasoning_content;   // бодох горимын бодолт (харуулахгүй)
+    if (typeof r === 'string') state.thinking = (state.thinking || 0) + r.length;
   }
 }
 
 // Нэг удаагийн AI хүсэлт (урсгалаар). Хариуны текстийг буцаана.
-async function requestAI(key, content, onText) {
+async function requestAI(key, content, onText, onThink) {
   const ctrl = new AbortController();
   let idleTimer = null;
   const kick = () => {                       // өгөгдөл ирэх бүрд хугацааг сунгана
@@ -1205,6 +1267,7 @@ async function requestAI(key, content, onText) {
       body: JSON.stringify({
         model: MODEL,
         stream: true,
+        enable_thinking: THINKING,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content }
@@ -1235,6 +1298,7 @@ async function requestAI(key, content, onText) {
         const before = state.text.length;
         parseSSELines(parts, state);
         if (state.text.length !== before) onText(state.text);
+        else if (state.thinking && onThink) onThink(state.thinking);
       }
       if (buf) parseSSELines([buf], state);
     } else {
@@ -1267,6 +1331,7 @@ async function solve() {
   renderThumbs();
   reportCount();
   $('answer').innerHTML = '';
+  openReader();
   const t0 = Date.now();
 
   try {
@@ -1291,6 +1356,9 @@ async function solve() {
           gotAny = true;
           $('ainfo').textContent = 'AI бичиж байна… ' + Math.round((Date.now() - t0) / 1000) + ' сек';
           $('answer').innerHTML = escapeHtml(partial).replace(/\n/g, '<br>');
+        }, () => {
+          gotAny = true;
+          $('ainfo').textContent = '🧠 AI бодож байна… ' + Math.round((Date.now() - t0) / 1000) + ' сек';
         });
       } catch (e) {
         const net = !e.http && e.name !== 'AbortError' && !gotAny;
@@ -1305,6 +1373,8 @@ async function solve() {
     const info = batch.length + ' зураг · ' + sec + ' сек · ' + new Date().toTimeString().slice(0, 5);
     showAnswer(text, info);
     try { localStorage.setItem('last_answer', JSON.stringify({ text, info })); } catch (e) {}
+    addHistory(text, info);
+    $('lastCard').style.display = 'block';
 
     // Амжилттай: илгээсэн зургуудыг цэвэрлэнэ
     batch.forEach(p => URL.revokeObjectURL(p.url));
@@ -1330,7 +1400,7 @@ function showAnswer(text, info) {
   let t = text.replace(/\r/g, '');
   // [[图]] ... [[/图]] хэсгийг түр гаргаж авна (дараа нь зургаар зурна)
   const figs = [];
-  t = t.replace(/\[\[(图|波形|SVG|逻辑图|表)\]\]([\s\S]*?)\[\[\/\1\]\]/g, (m, kind, code) => {
+  t = t.replace(/\[\[(图|波形|SVG|逻辑图|表|代码)\]\]([\s\S]*?)\[\[\/\1\]\]/g, (m, kind, code) => {
     figs.push({ kind, code: code.replace(/```[a-z]*/gi, '').trim() });
     return '@@FIG' + (figs.length - 1) + '@@';
   });
@@ -1385,6 +1455,7 @@ function loadMermaid() {
 //   [[波形]] -> waveToSvg (долгион, дохио)
 //   [[逻辑图]] -> logicToSvg (логик схем: гарц, триггер)
 //   [[表]]   -> tableToHtml (үнэний хүснэгт, Карногийн карт)
+//   [[代码]] -> програмын код (догол мөрийг хадгална, хуулах товчтой)
 //   [[SVG]]  -> AI-ийн зурсан SVG (хэлхээ гэх мэт), <img>-ээр харуулна (скрипт ажиллахгүй)
 // Зурж чадахгүй бол кодыг нь текстээр харуулна.
 let figCounter = 0;
@@ -1401,6 +1472,23 @@ async function drawFigures(el, figs) {
         slot.innerHTML = logicToSvg(fig.code);
       } else if (fig.kind === '表') {
         slot.innerHTML = tableToHtml(fig.code);
+      } else if (fig.kind === '代码') {
+        // Код: догол мөрийг хадгалж харуулна, буланд жижиг "Хуулах" товч
+        slot.className = 'fig codebox';
+        slot.innerHTML = '';
+        const btn = document.createElement('button');
+        btn.className = 'mini copybtn';
+        btn.textContent = '📋 Хуулах';
+        btn.onclick = async () => {
+          try { await navigator.clipboard.writeText(fig.code); btn.textContent = '✓ Хуулсан'; }
+          catch (e) { btn.textContent = 'Хуулж чадсангүй'; }
+          setTimeout(() => { btn.textContent = '📋 Хуулах'; }, 1500);
+        };
+        const pre = document.createElement('pre');
+        pre.className = 'code';
+        pre.textContent = fig.code;
+        slot.appendChild(btn);
+        slot.appendChild(pre);
       } else if (fig.kind === 'SVG') {
         const m = fig.code.match(/<svg[\s\S]*<\/svg>/i);
         if (!m) throw new Error('SVG алга');
@@ -1494,12 +1582,102 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && device && device.gatt.connected) keepAwake();
 });
 
+// ============================================================
+// БҮТЭН ДЭЛГЭЦИЙН ХАРИУ, ТҮҮХ, БАТАРЕЙ
+// ============================================================
+
+// Хариуг бүтэн дэлгэцээр нээнэ (доорх товчнууд санамсаргүй дарагдахгүй)
+function openReader() {
+  $('hist').style.display = 'none';
+  $('reader').style.display = 'block';
+  $('reader').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+function closeReader() {
+  $('reader').style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+const HIST_KEY = 'answer_history', HIST_MAX = 30;
+
+// Түүхийг уншина (шинэ нь эхэндээ)
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch (e) { return []; }
+}
+
+// Шинэ хариуг түүхэнд нэмнэ (хамгийн ихдээ 30)
+function addHistory(text, info) {
+  const h = loadHistory();
+  h.unshift({ ts: Date.now(), info: info || '', text });
+  while (h.length > HIST_MAX) h.pop();
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(h)); }
+  catch (e) {                                   // санах ой дүүрвэл хуучныг хасаад дахин оролдоно
+    h.splice(10);
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(h)); } catch (e2) { log('Түүх хадгалж чадсангүй'); }
+  }
+}
+
+// Түүхийн жагсаалтыг харуулна
+function openHistory() {
+  const box = $('histList');
+  box.innerHTML = '';
+  const h = loadHistory();
+  if (!h.length) box.innerHTML = '<div style="color:#8a96a3; padding:20px 0">Түүх хоосон байна</div>';
+  h.forEach((it) => {
+    const d = new Date(it.ts);
+    const pad = (n) => String(n).padStart(2, '0');
+    const when = (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    // эхний утгатай мөрийг товч тайлбар болгоно
+    const first = it.text.replace(/【[^】]*】/g, '').replace(/\[\[[^\]]*\]\][\s\S]*?\[\[\/[^\]]*\]\]/g, '')
+      .split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+    const div = document.createElement('div');
+    div.className = 'hitem';
+    div.innerHTML = '<div class="ht"></div><div class="hx"></div>';
+    div.querySelector('.ht').textContent = when + ' · ' + it.info.replace(/^Өмнөх хариу · /, '');
+    div.querySelector('.hx').textContent = first;
+    div.onclick = () => { showAnswer(it.text, when + ' · ' + it.info); openReader(); };
+    box.appendChild(div);
+  });
+  $('reader').style.display = 'none';
+  $('hist').style.display = 'block';
+  $('hist').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+function closeHistory() {
+  $('hist').style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+// Батарейн хувийг дээд буланд харуулна (255 = мэдэгдэхгүй)
+function showBattery(pct, mv) {
+  const el = $('batt');
+  if (pct === 255 || !mv) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.textContent = (pct <= 15 ? '🪫 ' : '🔋 ') + pct + '%';
+  el.title = (mv / 1000).toFixed(2) + ' V';
+  el.classList.toggle('low', pct <= 15);
+}
+
+$('btnHist').onclick = openHistory;
+$('btnCloseHist').onclick = closeHistory;
+$('btnCloseReader').onclick = closeReader;
+$('btnOpenLast').onclick = openReader;
+$('btnHistClear').onclick = () => {
+  if (confirm('Бүх хариуны түүхийг устгах уу?')) {
+    try { localStorage.removeItem(HIST_KEY); } catch (e) {}
+    openHistory();
+  }
+};
+
 setFontSize(getFontSize());
 showKeyState();
 updateCount();
 try {
   const last = JSON.parse(localStorage.getItem('last_answer') || 'null');
-  if (last && last.text) showAnswer(last.text, 'Өмнөх хариу · ' + (last.info || ''));
+  if (last && last.text) {
+    showAnswer(last.text, 'Өмнөх хариу · ' + (last.info || ''));
+    $('lastCard').style.display = 'block';
+  }
 } catch (e) {}
 if (!navigator.bluetooth) setStatus('Bluetooth алга — Bluefy апп-аар нээнэ үү', 'bad');
 </script>
