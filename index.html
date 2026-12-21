@@ -29,6 +29,17 @@
   .th .x { position:absolute; right:0; top:0; width:24px; height:24px; padding:0; font-size:14px;
            background:rgba(0,0,0,.6); border-radius:0 0 0 6px; }
   .th.sending { outline:2px solid var(--acc); }
+  .th img { cursor:pointer; }
+  /* Зураг томоор харах */
+  #viewer { position:fixed; inset:0; z-index:60; background:#000; display:none; flex-direction:column; }
+  #viewer .vhead { display:flex; justify-content:space-between; align-items:center; gap:8px;
+                   padding:calc(8px + env(safe-area-inset-top)) 12px 8px; color:#fff; }
+  #viewer .vbox { flex:1; overflow:auto; -webkit-overflow-scrolling:touch; display:flex; align-items:center; justify-content:center; }
+  #viewer .vbox img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
+  #viewer .vbox.zoom { display:block; }
+  #viewer .vbox.zoom img { max-width:none; max-height:none; width:250%; }
+  #viewer .vnav { display:flex; justify-content:space-between; padding:8px 12px calc(12px + env(safe-area-inset-bottom)); }
+  #viewer .vnav button { font-size:22px; padding:10px 22px; }
   .topbar { display:flex; justify-content:space-between; align-items:center; }
   button.mini { font-size:15px; padding:6px 10px; border-radius:8px; }
   .battbadge { font-size:14px; color:var(--dim); background:var(--card); padding:4px 8px; border-radius:8px; }
@@ -121,11 +132,25 @@
     <span class="row" style="gap:6px; flex-wrap:nowrap">
       <button id="btnSmaller" class="mini">A−</button>
       <button id="btnBigger" class="mini">A+</button>
+      <button id="btnReaderPhotos" class="mini" style="display:none" title="Илгээсэн зургууд">📷</button>
       <button id="btnCloseReader" class="mini">✕</button>
     </span>
   </div>
   <div id="answer"></div>
   <div style="height:40vh"></div>
+</div>
+
+<!-- Зураг томоор харах: зураг дээр дарвал томруулна, хуруугаар зүүн/баруун тийш гүйлгэнэ -->
+<div id="viewer">
+  <div class="vhead">
+    <div id="vinfo" style="font-size:17px">1 / 1</div>
+    <button id="btnCloseViewer" class="mini">✕</button>
+  </div>
+  <div class="vbox" id="vbox"><img id="vimg" alt=""></div>
+  <div class="vnav">
+    <button id="btnPrevPhoto">‹</button>
+    <button id="btnNextPhoto">›</button>
+  </div>
 </div>
 
 <!-- Хариуны түүх -->
@@ -179,8 +204,9 @@ const SYSTEM_PROMPT = String.raw`你是一名认真负责的作业辅导老师�
 最重要的规则：答案必须按照作业中原有的大题类型和题号来组织，绝对不要按图片顺序或页码编号，不要出现“图1”“第1页”这样的字样。
 输出要求（必须严格遵守）：
 1. 使用简体中文。但题目要求用其他语言作答时（例如英语作文、英译汉/汉译英），按题目要求的语言写。
-2. 第一行写“【最终答案】”。下面按大题分组：先写大题名称（与作业原文一致，例如“一、计算题”“二、简答题”“三、综合题”），名称单独一行；下面每小题一行：原题号 + 最终答案，例如“1. \( x=2 \)”。
-3. 然后写一行“【简要过程】”。下面每小题写“大题名称 + 题号：”开头（例如“计算题 1：”），后面像学生在作业本上那样写出解题的主要步骤：用到的公式或原理、代入的数值、关键的计算或推理、得出结论。不限行数，按题目需要写：简单题一两行即可，复杂的计算题、综合题把主要步骤写清楚。不要写多余的解释和重复的话，也不要省略得让人看不懂。
+0. 不能漏题：先把所有图片从头到尾看完，找出全部题号（包括每题的小问 (1)(2)(3)…），每一道题、每一个小问都必须回答，一道都不能少。只拍到一部分的题，回答能看到的部分，看不到的写“（看不清）”。写完后自己核对一遍：【最终答案】里的题号要和图片里出现的题号完全对应。
+2. 第一行写“【最终答案】”。只有作业原文里印着大题名称时，才照原文抄写大题名称（例如“一、选择题”），单独一行，再在下面写这一大题的小题。作业里没有印大题名称时，绝对不要自己编大题名称（不要写“综合题”“分析/画图题”之类），也不要写“共X小题，共X分”，直接按原题号写。每小题一行：原题号 + 最终答案，例如“1. \( x=2 \)”。
+3. 然后写一行“【简要过程】”。下面每小题以题号开头（有原文大题名称时写“计算题 1：”，没有时只写“1：”），后面像学生在作业本上那样写出解题的主要步骤：用到的公式或原理、代入的数值、关键的计算或推理、得出结论。不限行数，按题目需要写：简单题一两行即可，复杂的计算题、综合题把主要步骤写清楚。不要写多余的解释和重复的话，也不要省略得让人看不懂。
 4. 同一道题分在两张图片上时，合并成一道题回答；同一道题在几张图片里重复出现时，只回答一次。
 5. 作业里没有大题名称时，只写原题号；原题也没有题号时，按出现顺序写 1、2、3。
 6. 数学公式一律用 LaTeX：行内公式用 \( ... \)，单独成行的公式用 \[ ... \]。
@@ -236,7 +262,7 @@ A | B | F
 0 | 1 | 1
 [[/表]]
 第一行是表头，每列用 | 分开。
-时序图（CLK、Q 等）用 (b) 的“阶梯:”画，每个电平写一个数；状态图（状态转换图）用 (a) 的 graph LR，边上写 |输入/输出|，例如 S0 -->|1/0| S1。
+时序图（CLK、Q 等）用 (b) 的“阶梯:”画，每个电平写一个数；状态图（状态转换图）用 (a) 的 graph LR，边上写 |输入/输出|，例如 S0 -->|1/0| S1；状态图也一定要放在 [[图]] 和 [[/图]] 之间，不要放进 [[代码]]。
 遍历序列等用文字写，不要画图。`;
 
 // ============================================================
@@ -1145,11 +1171,12 @@ function renderThumbs() {
     const d = document.createElement('div');
     d.className = 'th' + (p.sending ? ' sending' : '');
     d.innerHTML = '<img src="' + p.url + '"><span class="n">' + (i + 1) + '</span>';
+    d.onclick = () => openViewer(photos.map(q => q.url), i);   // дарвал томоор харна
     if (!p.sending) {
       const x = document.createElement('button');
       x.className = 'x';
       x.textContent = '✕';
-      x.onclick = () => removePhoto(p.id);
+      x.onclick = (ev) => { ev.stopPropagation(); removePhoto(p.id); };
       d.appendChild(x);
     }
     box.appendChild(d);
@@ -1331,6 +1358,7 @@ async function solve() {
   renderThumbs();
   reportCount();
   $('answer').innerHTML = '';
+  setReaderPhotos(batch.map(p => p.url));
   openReader();
   const t0 = Date.now();
 
@@ -1376,8 +1404,10 @@ async function solve() {
     addHistory(text, info);
     $('lastCard').style.display = 'block';
 
-    // Амжилттай: илгээсэн зургуудыг цэвэрлэнэ
-    batch.forEach(p => URL.revokeObjectURL(p.url));
+    // Амжилттай: илгээсэн зургуудыг жагсаалтаас хасна. Харин хариун дээрх 📷 товчоор
+    // харж болохоор URL-уудыг дараагийн хариу хүртэл хадгална (өмнөх багцынхыг чөлөөлнө).
+    lastSentUrls.forEach(u => { if (!batch.some(p => p.url === u)) URL.revokeObjectURL(u); });
+    lastSentUrls = batch.map(p => p.url);
     photos = photos.filter(p => !batch.includes(p));
     setStatus('Хариу ирлээ', 'ok');
   } catch (e) {
@@ -1394,16 +1424,28 @@ async function solve() {
   }
 }
 
+// graph/flowchart кодын эхлэлийг танина
+const GRAPH_HEAD_RE = /^\s*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i;
+
 // Хариуг томьёотой нь харуулна
 function showAnswer(text, info) {
   $('ainfo').textContent = info || '';
   let t = text.replace(/\r/g, '');
+  // \`\`\`mermaid ... \`\`\` эсвэл \`\`\` дотор graph код ирвэл [[图]] болгоно
+  t = t.replace(/```[ \t]*(mermaid)?[ \t]*\n([\s\S]*?)```/gi, (m, mm, body) =>
+    (mm || GRAPH_HEAD_RE.test(body)) ? '[[图]]\n' + body + '\n[[/图]]' : m);
   // [[图]] ... [[/图]] хэсгийг түр гаргаж авна (дараа нь зургаар зурна)
   const figs = [];
   t = t.replace(/\[\[(图|波形|SVG|逻辑图|表|代码)\]\]([\s\S]*?)\[\[\/\1\]\]/g, (m, kind, code) => {
     figs.push({ kind, code: code.replace(/```[a-z]*/gi, '').trim() });
     return '@@FIG' + (figs.length - 1) + '@@';
   });
+  // Ямар ч тэмдэггүй "graph LR" ... мөрүүд ирвэл тэдгээрийг ч зураг болгоно
+  t = t.replace(/(^|\n)[ \t]*((?:graph|flowchart)[ \t]+(?:TD|TB|LR|RL|BT)\b[^\n]*(?:\n[ \t]*[^\n]*(?:-->|---|==>|-\.->|\(\(|\[|\{)[^\n]*)+)/g,
+    (m, pre, code) => {
+      figs.push({ kind: '图', code: code.trim() });
+      return pre + '@@FIG' + (figs.length - 1) + '@@';
+    });
   // \[ ... \] доторх мөр шилжилтийг зайгаар солино (томьёо тасрахгүй)
   t = t.replace(/\\\[([\s\S]*?)\\\]/g, (m, inner) => '\\[' + inner.replace(/\n/g, ' ') + '\\]');
   t = t.replace(/\$\$([\s\S]*?)\$\$/g, (m, inner) => '$$' + inner.replace(/\n/g, ' ') + '$$');
@@ -1458,6 +1500,183 @@ function loadMermaid() {
 //   [[代码]] -> програмын код (догол мөрийг хадгална, хуулах товчтой)
 //   [[SVG]]  -> AI-ийн зурсан SVG (хэлхээ гэх мэт), <img>-ээр харуулна (скрипт ажиллахгүй)
 // Зурж чадахгүй бол кодыг нь текстээр харуулна.
+// Mermaid ачаалагдахгүй эсвэл алдаа гарвал энгийн "graph" кодыг өөрсдөө SVG болгож зурна.
+// Дэмжих зүйл: graph TD/LR, A((текст)) A(текст) A[текст] A{текст}, -->, ---, ==>, -.->,
+// A -->|шошго| B, A -- шошго --> B, гинжин холбоос (A --> B --> C), өөр рүүгээ буцах сум.
+// Мод бол давхаргаар, бусад (төлөвийн диаграм гэх мэт) бол тойргоор байрлуулна.
+function simpleGraphToSvg(code) {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const lines = code.replace(/\r/g, '').split(/\n|;/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length) throw new Error('хоосон граф');
+  const head = lines[0].match(/^(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i);
+  if (!head) throw new Error('graph мөр алга');
+  const dir = head[2].toUpperCase();
+  const nodes = new Map();           // id -> {id, label, shape}
+  const order = [];
+  const edges = [];                  // {a, b, label, directed}
+  const nodeRe = /^([A-Za-z0-9_\u4e00-\u9fa5]+)\s*(\(\((.*?)\)\)|\(\[(.*?)\]\)|\[\[(.*?)\]\]|\[(.*?)\]|\((.*?)\)|\{(.*?)\})?/;
+  const arrowRe = /^(<?-{2,}>|<?={2,}>|-\.+->|-{3,}|={3,}|--\s+([^-|>][^>]*?)\s+-->|-{2}\s+([^-|>][^>]*?)\s+-{3})\s*(\|([^|]*)\|)?/;
+  function addNode(m) {
+    const id = m[1];
+    const label = m[3] ?? m[4] ?? m[5] ?? m[6] ?? m[7] ?? m[8];
+    const shape = m[3] !== undefined ? 'circle' : m[8] !== undefined ? 'diamond' : 'rect';
+    if (!nodes.has(id)) { nodes.set(id, { id, label: id, shape: 'rect', set: false }); order.push(id); }
+    const n = nodes.get(id);
+    if (label !== undefined && !n.set) { n.label = label.replace(/^["']|["']$/g, ''); n.shape = shape; n.set = true; }
+    return id;
+  }
+  for (const raw of lines.slice(1)) {
+    if (/^(classDef|class|style|linkStyle|subgraph|end|direction|%%)/i.test(raw)) continue;
+    let s = raw, m = s.match(nodeRe);
+    if (!m) continue;
+    let prev = addNode(m);
+    s = s.slice(m[0].length).trim();
+    while (s.length) {
+      const a = s.match(arrowRe);
+      if (!a) break;
+      const label = (a[5] ?? a[2] ?? a[3] ?? '').trim();
+      const directed = />/.test(a[1]);
+      s = s.slice(a[0].length).trim();
+      const n2 = s.match(nodeRe);
+      if (!n2) break;
+      const next = addNode(n2);
+      edges.push({ a: prev, b: next, label, directed });
+      prev = next;
+      s = s.slice(n2[0].length).trim();
+    }
+  }
+  if (!nodes.size) throw new Error('орой алга');
+  if (nodes.size > 30) throw new Error('хэт олон орой');
+
+  // Хэмжээ: текстийн уртаас
+  const tw = t => { let w = 0; for (const ch of String(t)) w += /[\u0000-\u00ff]/.test(ch) ? 8.5 : 15; return w; };
+  for (const n of nodes.values()) {
+    const w = tw(n.label);
+    if (n.shape === 'circle') { n.r = Math.max(22, w / 2 + 10); n.hw = n.hh = n.r; }
+    else if (n.shape === 'diamond') { n.hw = w / 2 + 26; n.hh = 24; }
+    else { n.hw = w / 2 + 14; n.hh = 18; }
+  }
+
+  // Мод эсэх: эцэг нь нэгээс ихгүй, эргэлтгүй, нэг үндэстэй
+  const parents = new Map(), kids = new Map();
+  for (const id of order) { parents.set(id, []); kids.set(id, []); }
+  for (const e of edges) if (e.a !== e.b) { parents.get(e.b).push(e.a); kids.get(e.a).push(e.b); }
+  const roots = order.filter(id => parents.get(id).length === 0);
+  let isTree = edges.length > 0 && roots.length === 1 && order.every(id => parents.get(id).length <= 1);
+  if (isTree) {
+    const seenT = new Set(), st = [roots[0]];
+    while (st.length) { const x = st.pop(); if (seenT.has(x)) { isTree = false; break; } seenT.add(x); st.push(...kids.get(x)); }
+    if (seenT.size !== order.length) isTree = false;
+  }
+  const vertical = dir === 'TD' || dir === 'TB' || dir === 'BT';
+
+  if (isTree) {
+    // Навч бүрт нэг байрлал өгч, эцгийг хүүхдүүдийн дунд тавина
+    let leaf = 0;
+    const depth = new Map();
+    const place = (id, d) => {
+      depth.set(id, d);
+      const ks = kids.get(id);
+      if (!ks.length) { nodes.get(id).slot = leaf++; return; }
+      ks.forEach(k => place(k, d + 1));
+      const sl = ks.map(k => nodes.get(k).slot);
+      nodes.get(id).slot = (Math.min(...sl) + Math.max(...sl)) / 2;
+    };
+    place(roots[0], 0);
+    const gap = Math.max(70, ...[...nodes.values()].map(n => n.hw * 2 + 20));
+    for (const n of nodes.values()) {
+      const along = n.slot * gap, across = depth.get(n.id) * 95;
+      if (vertical) { n.x = along; n.y = dir === 'BT' ? -across : across; }
+      else { n.x = dir === 'RL' ? -across : across; n.y = along * 0.7; }
+    }
+  } else {
+    // Тойрог дээр байрлуулна (төлөвийн диаграм, ерөнхий граф)
+    const N = order.length;
+    const maxW = Math.max(...[...nodes.values()].map(n => n.hw));
+    const R = N === 1 ? 0 : Math.max(90, (N * (maxW * 2 + 50)) / (2 * Math.PI));
+    order.forEach((id, i) => {
+      const ang = N === 2 ? Math.PI * i : -Math.PI / 2 + (2 * Math.PI * i) / N;
+      const n = nodes.get(id);
+      n.x = R * Math.cos(ang); n.y = R * Math.sin(ang);
+    });
+  }
+
+  // Хүрээ
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const n of nodes.values()) {
+    minX = Math.min(minX, n.x - n.hw); maxX = Math.max(maxX, n.x + n.hw);
+    minY = Math.min(minY, n.y - n.hh - 40); maxY = Math.max(maxY, n.y + n.hh);
+  }
+  const pad = 30;
+  const W = Math.ceil(maxX - minX + pad * 2), H = Math.ceil(maxY - minY + pad * 2);
+  const ox = pad - minX, oy = pad - minY;
+
+  // Оройн хилээр зураасыг тайрна
+  const clip = (n, dx, dy) => {
+    const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+    if (n.shape === 'circle') return [n.x + ux * n.r, n.y + uy * n.r];
+    const t = n.shape === 'diamond'
+      ? 1 / (Math.abs(ux) / n.hw + Math.abs(uy) / n.hh)
+      : Math.min(n.hw / (Math.abs(ux) || 1e-9), n.hh / (Math.abs(uy) || 1e-9));
+    return [n.x + ux * t, n.y + uy * t];
+  };
+  const pairKey = (a, b) => a + '\u0001' + b;
+  const pairs = new Set(edges.map(e => pairKey(e.a, e.b)));
+
+  let out = '';
+  // Сумны үзүүр: (x,y) цэгт, (tx,ty) чиглэлтэй гурвалжин (marker ашиглахгүй — бүх хөтөч дээр ижил харагдана)
+  const arrowHead = (x, y, tx, ty) => {
+    const L = Math.hypot(tx, ty) || 1, ux = tx / L, uy = ty / L, s = 11, w = 5;
+    const bx = x - ux * s, by = y - uy * s;
+    return '<polygon points="' + [[x, y], [bx - uy * w, by + ux * w], [bx + uy * w, by - ux * w]]
+      .map(p => (p[0] + ox).toFixed(1) + ',' + (p[1] + oy).toFixed(1)).join(' ') + '" fill="#111"/>';
+  };
+  const labelBox = (x, y, t) => {
+    if (!t) return '';
+    const w = tw(t) + 8;
+    return '<rect x="' + (x - w / 2).toFixed(1) + '" y="' + (y - 11).toFixed(1) + '" width="' + w.toFixed(1) + '" height="20" rx="4" fill="#fff" opacity="0.9"/>' +
+           '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" font-size="14" text-anchor="middle" fill="#b91c1c">' + esc(t) + '</text>';
+  };
+  for (const e of edges) {
+    const A = nodes.get(e.a), B = nodes.get(e.b);
+    const mk = '';
+    if (e.a === e.b) {
+      // Өөр рүүгээ буцах сум: оройн дээгүүр гогцоо
+      const x = A.x + ox, y = A.y + oy - A.hh;
+      out += '<path d="M' + (x - 10) + ',' + y + ' C' + (x - 30) + ',' + (y - 45) + ' ' + (x + 30) + ',' + (y - 45) + ' ' + (x + 10) + ',' + y + '" fill="none" stroke="#111" stroke-width="1.6"/>';
+      if (e.directed) out += arrowHead(x + 10 - ox, y - oy, -20, 45);
+      out += labelBox(x, y - 40, e.label);
+      continue;
+    }
+    const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy) || 1;
+    const both = pairs.has(pairKey(e.b, e.a));
+    const bend = both ? 22 : 0;                           // хоёр чиглэлтэй бол нумруулна
+    const nx = -dy / L, ny = dx / L;
+    const cx = (A.x + B.x) / 2 + nx * bend, cy = (A.y + B.y) / 2 + ny * bend;
+    const [x1, y1] = clip(A, cx - A.x, cy - A.y);
+    const [x2, y2] = clip(B, cx - B.x, cy - B.y);
+    if (bend) {
+      out += '<path d="M' + (x1 + ox).toFixed(1) + ',' + (y1 + oy).toFixed(1) + ' Q' + (cx + ox).toFixed(1) + ',' + (cy + oy).toFixed(1) + ' ' +
+             (x2 + ox).toFixed(1) + ',' + (y2 + oy).toFixed(1) + '" fill="none" stroke="#111" stroke-width="1.6"/>';
+      if (e.directed) out += arrowHead(x2, y2, x2 - cx, y2 - cy);
+    } else {
+      out += '<line x1="' + (x1 + ox).toFixed(1) + '" y1="' + (y1 + oy).toFixed(1) + '" x2="' + (x2 + ox).toFixed(1) + '" y2="' + (y2 + oy).toFixed(1) +
+             '" stroke="#111" stroke-width="1.6"/>';
+      if (e.directed) out += arrowHead(x2, y2, x2 - x1, y2 - y1);
+    }
+    const lx = (x1 + x2) / 2 + nx * (bend / 2 + 12), ly = (y1 + y2) / 2 + ny * (bend / 2 + 12);
+    out += labelBox(lx + ox, ly + oy, e.label);
+  }
+  for (const n of nodes.values()) {
+    const x = n.x + ox, y = n.y + oy;
+    if (n.shape === 'circle') out += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + n.r.toFixed(1) + '" fill="#eef2ff" stroke="#111" stroke-width="1.6"/>';
+    else if (n.shape === 'diamond') out += '<polygon points="' + [[x, y - n.hh], [x + n.hw, y], [x, y + n.hh], [x - n.hw, y]].map(p => p.map(v => v.toFixed(1)).join(',')).join(' ') + '" fill="#eef2ff" stroke="#111" stroke-width="1.6"/>';
+    else out += '<rect x="' + (x - n.hw).toFixed(1) + '" y="' + (y - n.hh).toFixed(1) + '" width="' + (n.hw * 2).toFixed(1) + '" height="' + (n.hh * 2).toFixed(1) + '" rx="8" fill="#eef2ff" stroke="#111" stroke-width="1.6"/>';
+    out += '<text x="' + x.toFixed(1) + '" y="' + (y + 5).toFixed(1) + '" font-size="16" text-anchor="middle" fill="#111">' + esc(n.label) + '</text>';
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-width:' + Math.max(W, 260) + 'px;background:#fff;border-radius:6px">' + out + '</svg>';
+}
+
 let figCounter = 0;
 async function drawFigures(el, figs) {
   const slots = el.querySelectorAll('.fig');
@@ -1465,6 +1684,8 @@ async function drawFigures(el, figs) {
   for (const slot of slots) {
     const fig = figs[parseInt(slot.dataset.fig, 10)];
     if (!fig) continue;
+    // AI граф кодыг [[代码]]-д хийчихсэн бол зураг болгож зурна
+    if (fig.kind === '代码' && GRAPH_HEAD_RE.test(fig.code)) fig.kind = '图';
     try {
       if (fig.kind === '波形') {
         slot.innerHTML = waveToSvg(fig.code);
@@ -1504,6 +1725,10 @@ async function drawFigures(el, figs) {
         slot.innerHTML = '';
         slot.appendChild(img);
       } else {
+        // Эхлээд өөрсдийн энгийн зурагчаар (интернэтгүй, хурдан). Болохгүй бол Mermaid.
+        let own = null;
+        try { own = simpleGraphToSvg(fig.code); } catch (e) { log('Энгийн граф: ' + e.message + ' -> Mermaid'); }
+        if (own) { slot.innerHTML = own; continue; }
         if (!mmTried) {
           mmTried = true;
           try {
@@ -1562,6 +1787,20 @@ function getFontSize() { return parseInt(localStorage.getItem('answer_fs') || '2
 // ============================================================
 $('btnConnect').onclick = connectClicked;
 $('btnShot').onclick = () => sendCmd('P');       // зогссон бол эхлүүлээд зураг авна
+$('btnReaderPhotos').onclick = () => openViewer(readerPhotos, 0);
+$('btnCloseViewer').onclick = closeViewer;
+$('btnPrevPhoto').onclick = () => stepViewer(-1);
+$('btnNextPhoto').onclick = () => stepViewer(1);
+$('vimg').onclick = () => $('vbox').classList.toggle('zoom');   // дарвал томруулна / буцаана
+(() => {                                                          // хуруугаар гүйлгэх
+  let sx = 0, sy = 0;
+  $('vbox').addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  $('vbox').addEventListener('touchend', e => {
+    if ($('vbox').classList.contains('zoom')) return;             // томруулсан үед гүйлгэхгүй
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) stepViewer(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
 $('btnResume').onclick = () => sendCmd('R');     // зөвхөн эхлүүлнэ
 $('btnSolve').onclick = solve;
 $('btnClear').onclick = () => { if (confirm('Илгээгээгүй бүх зургийг устгах уу?')) clearPhotos(); };
@@ -1596,6 +1835,46 @@ function openReader() {
 function closeReader() {
   $('reader').style.display = 'none';
   document.body.style.overflow = '';
+}
+
+// ---- Зураг томоор харах ----
+let lastSentUrls = [];          // сүүлд AI руу илгээсэн зургууд (хариун дээрх 📷 товч)
+let readerPhotos = [];          // одоо нээлттэй хариунд хамаарах зургууд
+let viewList = [], viewIdx = 0;
+
+// Хариуны дээд талын 📷 товчинд ямар зургууд харагдахыг тохируулна
+function setReaderPhotos(urls) {
+  readerPhotos = urls.slice();
+  $('btnReaderPhotos').style.display = readerPhotos.length ? '' : 'none';
+}
+
+// Зургийг бүтэн дэлгэцээр нээнэ
+function openViewer(urls, idx) {
+  if (!urls.length) return;
+  viewList = urls.slice();
+  viewIdx = Math.max(0, Math.min(idx || 0, viewList.length - 1));
+  $('viewer').style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  showViewPhoto();
+}
+function closeViewer() {
+  $('viewer').style.display = 'none';
+  $('vbox').classList.remove('zoom');
+  if ($('reader').style.display === 'none' && $('hist').style.display === 'none') document.body.style.overflow = '';
+}
+// Одоогийн зургийг харуулна
+function showViewPhoto() {
+  $('vbox').classList.remove('zoom');
+  $('vimg').src = viewList[viewIdx];
+  $('vinfo').textContent = (viewIdx + 1) + ' / ' + viewList.length;
+  $('btnPrevPhoto').disabled = viewIdx === 0;
+  $('btnNextPhoto').disabled = viewIdx === viewList.length - 1;
+}
+function stepViewer(d) {
+  const n = viewIdx + d;
+  if (n < 0 || n >= viewList.length) return;
+  viewIdx = n;
+  showViewPhoto();
 }
 
 const HIST_KEY = 'answer_history', HIST_MAX = 30;
@@ -1635,7 +1914,7 @@ function openHistory() {
     div.innerHTML = '<div class="ht"></div><div class="hx"></div>';
     div.querySelector('.ht').textContent = when + ' · ' + it.info.replace(/^Өмнөх хариу · /, '');
     div.querySelector('.hx').textContent = first;
-    div.onclick = () => { showAnswer(it.text, when + ' · ' + it.info); openReader(); };
+    div.onclick = () => { showAnswer(it.text, when + ' · ' + it.info); setReaderPhotos([]); openReader(); };
     box.appendChild(div);
   });
   $('reader').style.display = 'none';
