@@ -95,6 +95,7 @@
 <div class="topbar">
   <h1>📷 Даалгаврын камер <span style="font-size:13px;color:var(--dim)">Wi-Fi</span></h1>
   <span class="row" style="gap:6px">
+    <span id="temp" class="battbadge" style="display:none" title="Чипийн температур"></span>
     <span id="batt" class="battbadge" style="display:none"></span>
     <button id="btnHist" class="mini" title="Хариуны түүх">🕘</button>
   </span>
@@ -961,6 +962,7 @@ async function pollLoop() {
       setOnline(true);
       espBatch = s.bc; espQueue = s.q; espPaused = !!s.paused;
       showBattery(s.batt, s.mv);
+      showTemp(s.temp);
       if (s.cam) {
         const el = $('camLine');
         el.textContent = 'Камер: ' + s.cam;
@@ -1893,6 +1895,15 @@ function openHistory() {
 function closeHistory() {
   $('hist').style.display = 'none';
   document.body.style.overflow = '';
+}
+
+// Чипийн температурыг дээд буланд харуулна (70°C-ээс дээш бол улаан)
+function showTemp(t) {
+  const el = $('temp');
+  if (!t) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.textContent = '🌡 ' + t + '°C';
+  el.classList.toggle('low', t >= 70);
 }
 
 // Батарейн хувийг дээд буланд харуулна (255 = мэдэгдэхгүй)
