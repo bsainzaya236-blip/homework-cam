@@ -1,0 +1,1936 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Даалгаврын камер</title>
+<meta name="app" content="HomeworkCamWiFi">
+<style>
+  :root { --bg:#111418; --card:#1c2128; --txt:#e8edf2; --dim:#8a96a3; --acc:#3b82f6; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+         font-family:-apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+         padding:12px 12px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size:20px; margin:4px 0 10px; }
+  .card { background:var(--card); border-radius:14px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  button { font-size:17px; padding:10px 14px; border-radius:10px; border:0;
+           background:#2d3540; color:var(--txt); }
+  button.primary { background:var(--acc); color:#fff; font-weight:600; }
+  button:disabled { opacity:.45; }
+  #status { font-size:15px; color:var(--dim); margin-top:8px; }
+  #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
+  #liveBox { margin-top:10px; position:relative; background:#000; border-radius:10px; overflow:hidden; }
+  #liveBox img { width:100%; display:block; aspect-ratio:4/3; object-fit:contain; }
+  #liveNote { position:absolute; left:0; right:0; bottom:0; padding:6px 10px; font-size:15px; background:rgba(0,0,0,.6); color:#fbbf24; display:none; }
+  #progress { height:6px; background:#2d3540; border-radius:3px; margin-top:8px; overflow:hidden; display:none; }
+  #progress > div { height:100%; width:0; background:var(--acc); }
+  #count { font-size:16px; font-weight:600; }
+  #thumbs { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:10px; }
+  .th { position:relative; aspect-ratio:4/3; background:#000; border-radius:6px; overflow:hidden; }
+  .th img { width:100%; height:100%; object-fit:cover; display:block; }
+  .th .n { position:absolute; left:3px; top:2px; font-size:12px; background:rgba(0,0,0,.6); padding:0 4px; border-radius:4px; }
+  .th .x { position:absolute; right:0; top:0; width:24px; height:24px; padding:0; font-size:14px;
+           background:rgba(0,0,0,.6); border-radius:0 0 0 6px; }
+  .th.sending { outline:2px solid var(--acc); }
+  .th img { cursor:pointer; }
+  /* Зураг томоор харах */
+  #viewer { position:fixed; inset:0; z-index:60; background:#000; display:none; flex-direction:column; }
+  #viewer .vhead { display:flex; justify-content:space-between; align-items:center; gap:8px;
+                   padding:calc(8px + env(safe-area-inset-top)) 12px 8px; color:#fff; }
+  #viewer .vbox { flex:1; overflow:auto; -webkit-overflow-scrolling:touch; display:flex; align-items:center; justify-content:center; }
+  #viewer .vbox img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
+  #viewer .vbox.zoom { display:block; }
+  #viewer .vbox.zoom img { max-width:none; max-height:none; width:250%; }
+  #viewer .vnav { display:flex; justify-content:space-between; padding:8px 12px calc(12px + env(safe-area-inset-bottom)); }
+  #viewer .vnav button { font-size:22px; padding:10px 22px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; }
+  button.mini { font-size:15px; padding:6px 10px; border-radius:8px; }
+  .battbadge { font-size:14px; color:var(--dim); background:var(--card); padding:4px 8px; border-radius:8px; }
+  .battbadge.low { color:var(--bad); }
+  .overlay { position:fixed; inset:0; z-index:50; background:var(--bg); overflow-y:auto;
+             -webkit-overflow-scrolling:touch; padding:calc(10px + env(safe-area-inset-top)) 14px 20px; }
+  .ohead { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:center;
+           gap:8px; background:var(--bg); padding:6px 0 8px; border-bottom:1px solid #2d3540; margin-bottom:8px; }
+  .ohead #ainfo { margin:0; flex:1; min-width:0; }
+  .hitem { background:var(--card); border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .hitem .ht { font-size:13px; color:var(--dim); }
+  .hitem .hx { font-size:16px; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #answer { font-size:var(--afs, 24px); line-height:1.6; word-break:break-word; min-height:40px; }
+  #answer .sec { font-weight:700; color:#93c5fd; margin:10px 0 4px; }
+  #answer .sub { font-weight:700; color:#fcd34d; margin:8px 0 2px; }
+  #answer .fig { background:#0d1014; border-radius:10px; padding:8px; margin:8px 0; overflow-x:auto; text-align:center; }
+  #answer .fig svg { max-width:100%; height:auto; }
+  #answer .tbl { border-collapse:collapse; margin:0 auto; background:#fff; color:#111; font-size:0.8em; }
+  #answer .tbl th, #answer .tbl td { border:1px solid #555; padding:4px 10px; text-align:center; }
+  #answer .tbl th { background:#e5e7eb; }
+  #answer .codebox { position:relative; text-align:left; }
+  #answer .codebox pre.code { font-family:Menlo, "SF Mono", Consolas, monospace; font-size:0.62em; line-height:1.45;
+           white-space:pre; overflow-x:auto; margin:0; padding:30px 4px 4px; color:#e5e7eb; }
+  #answer .copybtn { position:absolute; top:6px; right:6px; font-size:12px; padding:4px 8px; }
+  #answer .fig pre { text-align:left; font-size:14px; white-space:pre-wrap; margin:0; }
+  #answer mjx-container { font-size:105% !important; }
+  #answer mjx-container[display="true"] { overflow-x:auto; overflow-y:hidden; }
+  #ainfo { font-size:14px; color:var(--dim); margin-bottom:6px; }
+  details summary { font-size:16px; color:var(--dim); }
+  input[type=password], input[type=text] { width:100%; font-size:16px; padding:10px; border-radius:8px;
+           border:1px solid #39424e; background:#0d1014; color:var(--txt); margin:8px 0; }
+  #log { font-size:12px; color:var(--dim); white-space:pre-wrap; max-height:160px; overflow:auto; margin-top:8px; }
+</style>
+
+<!-- MathJax 3 тохиргоо (скриптээс ӨМНӨ байх ёстой) -->
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['\\(', '\\)'], ['$', '$']], displayMath: [['\\[', '\\]'], ['$$', '$$']] },
+    options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+    chtml: { scale: 1.0 }
+  };
+</script>
+<!-- bootcdn ачаалагдахгүй бол jsdelivr-ээс ачаална -->
+<script src="https://cdn.bootcdn.net/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.js" async
+        onerror="var s=document.createElement('script');s.async=true;s.src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js';document.head.appendChild(s);"></script>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>📷 Даалгаврын камер <span style="font-size:13px;color:var(--dim)">Wi-Fi</span></h1>
+  <span class="row" style="gap:6px">
+    <span id="batt" class="battbadge" style="display:none"></span>
+    <button id="btnHist" class="mini" title="Хариуны түүх">🕘</button>
+  </span>
+</div>
+
+<div class="card">
+  <div class="row">
+    <button id="btnShot" class="primary" disabled>📷 Зураг авах</button>
+    <button id="btnLive" disabled>👁 Шууд дүрс</button>
+  </div>
+  <!-- Шууд дүрс: хуудсаа байрлуулах, фокус шалгахад -->
+  <div id="liveBox" style="display:none"><img id="liveImg" alt=""><div id="liveNote"></div></div>
+  <!-- Илгээсний дараа камер зогсоно: энэ том товчоор дахин зураг авч эхэлнэ -->
+  <button id="btnResume" style="display:none; width:100%; margin-top:10px; padding:16px; font-size:20px; font-weight:700; background:#16a34a; color:#fff; border:none; border-radius:12px">▶ Үргэлжлүүлэн зураг авах</button>
+  <!-- Камерт дамжуулж дуусаагүй зураг байвал л харуулна -->
+  <div id="camState" style="display:none; margin-top:8px; font-size:16px; color:#93c5fd"></div>
+  <div id="status">Камер хайж байна…</div>
+  <div id="camLine" style="display:none; margin-top:8px; font-size:17px; color:#e5e7eb; background:#0d1014; border-radius:8px; padding:8px 10px"></div>
+  <div id="progress"><div></div></div>
+</div>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <span id="count">Зураг: 0/10</span>
+    <span class="row">
+      <button id="btnSolve" class="primary" disabled>Илгээх</button>
+      <button id="btnClear" disabled>Цэвэрлэх</button>
+    </span>
+  </div>
+  <div id="thumbs"></div>
+</div>
+
+<div class="card" id="lastCard" style="display:none">
+  <button id="btnOpenLast" style="width:100%">📄 Сүүлийн хариуг нээх</button>
+</div>
+
+<!-- Хариу: бүтэн дэлгэц. Зөвхөн дээд буланд жижиг товчнууд — санамсаргүй дарагдахгүй -->
+<div id="reader" class="overlay" style="display:none">
+  <div class="ohead">
+    <div id="ainfo">Хариу</div>
+    <span class="row" style="gap:6px; flex-wrap:nowrap">
+      <button id="btnSmaller" class="mini">A−</button>
+      <button id="btnBigger" class="mini">A+</button>
+      <button id="btnReaderPhotos" class="mini" style="display:none" title="Илгээсэн зургууд">📷</button>
+      <button id="btnCloseReader" class="mini">✕</button>
+    </span>
+  </div>
+  <div id="answer"></div>
+  <div style="height:40vh"></div>
+</div>
+
+<!-- Зураг томоор харах: зураг дээр дарвал томруулна, хуруугаар зүүн/баруун тийш гүйлгэнэ -->
+<div id="viewer">
+  <div class="vhead">
+    <div id="vinfo" style="font-size:17px">1 / 1</div>
+    <button id="btnCloseViewer" class="mini">✕</button>
+  </div>
+  <div class="vbox" id="vbox"><img id="vimg" alt=""></div>
+  <div class="vnav">
+    <button id="btnPrevPhoto">‹</button>
+    <button id="btnNextPhoto">›</button>
+  </div>
+</div>
+
+<!-- Хариуны түүх -->
+<div id="hist" class="overlay" style="display:none">
+  <div class="ohead">
+    <div style="font-size:18px; font-weight:700">🕘 Хариуны түүх</div>
+    <button id="btnCloseHist" class="mini">✕</button>
+  </div>
+  <div id="histList"></div>
+  <div style="margin-top:30px; text-align:center">
+    <button id="btnHistClear" class="mini" style="font-size:13px; opacity:.6">Түүхийг бүгдийг устгах</button>
+  </div>
+</div>
+
+<div class="card">
+  <details>
+    <summary>Тохиргоо</summary>
+    <div id="keyState" style="margin-top:8px"></div>
+    <input id="keyInput" type="password" placeholder="DashScope API түлхүүр (sk-...)" autocomplete="off">
+    <div class="row">
+      <button id="btnSaveKey">Түлхүүр хадгалах</button>
+      <button id="btnLog">Лог харах</button>
+    </div>
+    <div id="log" style="display:none"></div>
+  </details>
+</div>
+
+<script>
+'use strict';
+
+// ============================================================
+// ТОХИРГОО (ESP32 кодтой ижил байх ёстой)
+// ============================================================
+// Wi-Fi хувилбар: энэ хуудсыг XIAO өөрөө (http://172.20.10.9) нээж өгдөг тул
+// XIAO-гийн хаяг = энэ хуудасны хаяг. Тусдаа тохиргоо хэрэггүй.
+const POLL_MS = 350;                  // төлөв асуух давтамж
+const MAX_PHOTOS   = 10;
+
+const API_URL   = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
+const MODEL     = 'qwen3-vl-plus';
+const KEY_NAME  = 'qwen_key';          // localStorage-ийн нэр (repo-д түлхүүр хэзээ ч бичихгүй)
+const API_TIMEOUT_MS = 600000;        // нийт хугацаа (10 мин) — бодох горим удаан
+const API_IDLE_TIMEOUT_MS = 120000;   // өгөгдөл ирэхгүй байх дээд хугацаа
+const THINKING = false;               // бодох горим: true = AI хариулахаасаа өмнө бодно (1-2 мин, илүү зөв), false = хурдан (~20-30 сек)
+const THINKING_BUDGET = 4000;         // бодох хэсгийн дээд хэмжээ (токен). Бага = хурдан. Хязгааргүй бол ~3-4 мин болдог
+const ENHANCE_IMAGES = true;         // илгээхийн өмнө тодролыг сайжруулах (false = анхны зураг)
+const DEDUPE_ON = true;                // утсан дээр давхар хуудсыг хасах              // товч бодолтын мөрийн дээд тоо (бодлого бүрт)
+
+// AI-д өгөх заавар (хялбаршуулсан хятадаар хариулна)
+// 答案按作业里原有的大题类型和题号排列（例如 计算题 1、简答题 1、综合题 2），不按图片/页码
+const SYSTEM_PROMPT = String.raw`你是一名认真负责的作业辅导老师。用户发来的图片是作业的几页（可能有多张）。请识别所有题目并逐一解答。
+最重要的规则：答案必须按照作业中原有的大题类型和题号来组织，绝对不要按图片顺序或页码编号，不要出现“图1”“第1页”这样的字样。
+输出要求（必须严格遵守）：
+1. 使用简体中文。但题目要求用其他语言作答时（例如英语作文、英译汉/汉译英），按题目要求的语言写。
+0. 不能漏题：先把所有图片从头到尾看完，找出全部题号（包括每题的小问 (1)(2)(3)…），每一道题、每一个小问都必须回答，一道都不能少。只拍到一部分的题，回答能看到的部分，看不到的写“（看不清）”。写完后自己核对一遍：【最终答案】里的题号要和图片里出现的题号完全对应。
+2. 第一行写“【最终答案】”。只有作业原文里印着大题名称时，才照原文抄写大题名称（例如“一、选择题”），单独一行，再在下面写这一大题的小题。作业里没有印大题名称时，绝对不要自己编大题名称（不要写“综合题”“分析/画图题”之类），也不要写“共X小题，共X分”，直接按原题号写。每小题一行：原题号 + 最终答案，例如“1. \( x=2 \)”。
+3. 然后写一行“【简要过程】”。下面每小题以题号开头（有原文大题名称时写“计算题 1：”，没有时只写“1：”），后面像学生在作业本上那样写出解题的主要步骤：用到的公式或原理、代入的数值、关键的计算或推理、得出结论。不限行数，按题目需要写：简单题一两行即可，复杂的计算题、综合题把主要步骤写清楚。不要写多余的解释和重复的话，也不要省略得让人看不懂。
+4. 同一道题分在两张图片上时，合并成一道题回答；同一道题在几张图片里重复出现时，只回答一次。
+5. 作业里没有大题名称时，只写原题号；原题也没有题号时，按出现顺序写 1、2、3。
+6. 数学公式一律用 LaTeX：行内公式用 \( ... \)，单独成行的公式用 \[ ... \]。
+7. 不要使用 Markdown（不要 **、#、表格、代码块）。
+8. 看不清的地方写“（看不清）”，不要编造。
+9. 写作类题目（作文、写一篇短文/报告/总结/心得、论述题、材料分析、翻译等）：在【最终答案】里该题号下直接写出完整的文章或答案，可以分段，满足题目要求的字数、格式和文体；不要压缩成一行，也不要只写提纲。这类题在【简要过程】里只写一行“写作思路：……”。
+9b. 常见题型的答案写法：选择题写选项字母和选项内容（例如“1. B（2PSK）”），多选题写出全部正确选项；判断题写 √ 或 ×；填空题按空的顺序写，每空用 ①②③ 标出；连线题/匹配题写成“1—C，2—A，3—B”；排序题写出完整顺序。这些题的【简要过程】每题写一句理由即可。
+9c. 编程题（程序设计、程序填空、写函数、汇编等）：代码一律放在下面的格式里，保留缩进，语言与题目一致（C、C++、Python、Java、ARM/8051 汇编等），可以有简短注释：
+[[代码]]
+int add(int a, int b) {
+    return a + b;
+}
+[[/代码]]
+程序填空题先按 ①② 写出每个空，再给出完整代码。
+9d. 证明题、推导题、分析论述题：完整的证明或推导过程就是答案，写在【最终答案】该题号下，步骤清楚，最后写结论；【简要过程】里只写一行“思路：……”。
+9e. 计算题的结果写上单位，需要保留小数时按题目要求。
+10. 同一页常常被拍了好几次（位置、大小、角度不同）。这些是同一批题目，只按原题号回答一次，绝对不要因为重复的照片编出新的题号或新的大题。
+11. 需要画图的题，在答案里用下面三种格式之一给出图，网页会自动画出来（格式外不要写别的符号）：
+(a) 树、图、哈夫曼树、流程图：
+[[图]]
+graph TD
+  A((A)) --> B((B))
+  A --> C((C))
+[[/图]]
+树用 graph TD，一般的图用 graph LR；无向边用 ---，有向边用 -->；边上权值写成 A ---|5| B；节点编号只用字母和数字。
+(b) 波形、信号、函数图像（调制波形、编码波形、正弦波等）：
+[[波形]]
+x: 0, 5
+码元: 1 0 1 1 0
+阶梯: 单极性NRZ = 1 0 1 1 0
+阶梯: 曼彻斯特 = 1 -1 -1 1 1 -1 1 -1 -1 1
+曲线: 2ASK = code("10110", t, 1) * sin(2*pi*3*t)
+[[/波形]]
+“x:”是 t 的范围；“码元:”是写在上方的码；“阶梯:”是分段电平，所有数值平均分布在整个范围上（半个码元的电平就写两个数）；“曲线:”是 t 的函数，只能用 + - * / ^ ( ) t pi sin cos exp sqrt abs sign floor 以及 code("码串", t, 码元宽度)（返回该时刻的码 0 或 1）。每行一个波形，名称写在等号前。
+(c) 电路图、框图、其他示意图：
+[[SVG]]
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"> ... </svg>
+[[/SVG]]
+白色背景、黑色线条，元件用简单图形画（电阻画矩形、电容画两条平行短线、电源画圆），用 <text> 标出元件名和数值，整个 SVG 不超过 3000 字符。
+(d) 数字电路的逻辑电路图（门电路、触发器组成的电路）：
+[[逻辑图]]
+输入: A B C
+G1 = AND(A, B)
+G2 = NOT(C)
+F = OR(G1, G2)
+输出: F
+[[/逻辑图]]
+门只能用 AND OR NOT NAND NOR XOR XNOR BUF，每行一个门；触发器、MUX、译码器等写成 Q = DFF(D, CLK)、Y = MUX(A, B, S) 的形式（会画成方框）。不要用 SVG 画逻辑电路图。
+(e) 真值表、卡诺图、状态表等表格：
+[[表]]
+A | B | F
+0 | 0 | 0
+0 | 1 | 1
+[[/表]]
+第一行是表头，每列用 | 分开。
+时序图（CLK、Q 等）用 (b) 的“阶梯:”画，每个电平写一个数；状态图（状态转换图）用 (a) 的 graph LR，边上写 |输入/输出|，例如 S0 -->|1/0| S1；状态图也一定要放在 [[图]] 和 [[/图]] 之间，不要放进 [[代码]]。
+遍历序列等用文字写，不要画图。`;
+
+// ============================================================
+// ТӨЛӨВ
+// ============================================================
+let online = false;             // XIAO хариу өгч байгаа эсэх
+let pollFails = 0;
+let liveOn = false;             // шууд дүрс нээлттэй эсэх
+let photos = [];                // {id, crc, bytes, url, sending}
+const seen = new Map();         // id -> crc (давхар ирсэн зургийг танихад)
+let busy = false;               // AI хүсэлт явж байна
+let espBatch = 0, espQueue = 0, espPaused = false;
+let wakeLock = null;
+
+const $ = (id) => document.getElementById(id);
+
+// ============================================================
+// ТУСЛАХ
+// ============================================================
+
+// Лог мөр нэмэх (Тохиргоо -> Лог харах)
+function log(msg) {
+  const t = new Date().toTimeString().slice(0, 8);
+  const el = $('log');
+  el.textContent = (t + ' ' + msg + '\n' + el.textContent).slice(0, 6000);
+}
+
+// Дээд талын төлөвийн мөр
+function setStatus(msg, kind) {
+  const el = $('status');
+  el.textContent = msg;
+  el.className = kind || '';
+}
+
+// Зураг хүлээн авах явцын зураас (0..1, эсвэл null = нуух)
+function setProgress(frac) {
+  const p = $('progress');
+  if (frac === null) { p.style.display = 'none'; return; }
+  p.style.display = 'block';
+  p.firstElementChild.style.width = Math.round(frac * 100) + '%';
+}
+
+// Стандарт CRC-32 (ESP32 талынхтай ижил)
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+// ============================================================
+// ДАВХАР ХУУДАС ТАНИХ (онцлог цэг тааруулах)
+// Зураг бүрээс бичгийн булан (онцлог цэг) олж, цэг бүрт 256 битийн
+// "хээ" (BRIEF) тооцно. Хоёр зурагт ижил хээтэй цэгүүдийг олоод,
+// тэд нэг шилжилт/томруулалт/эргэлтээр тайлбарлагдаж байвал (RANSAC)
+// нэг хуудас гэж үзнэ.
+// ============================================================
+const FM_W = 640, FM_H = 480;          // тааруулах зургийн хэмжээ
+const FM_GX = 16, FM_GY = 12, FM_PER_CELL = 6;
+const FM_PATCH = 15;                   // хээний радиус
+const FM_SAME_INLIERS = 12;            // ийм олон цэг таарвал нэг хуудас (туршилт: нэг хуудас 16+, өөр хуудас <=7)
+const FM_MINC = 25;                    // бараан бичгийн цэг л авна (цайвар усан тэмдгийг алгасна)
+
+// Тогтмол санамсаргүй цэгийн хосууд (бүх зурагт ижил)
+const FM_PAIRS = (() => {
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const g = () => {                     // ойролцоо хэвийн тархалт
+    let s = 0; for (let i = 0; i < 4; i++) s += rnd();
+    return (s - 2) * FM_PATCH * 0.9;
+  };
+  const clamp = v => Math.max(-FM_PATCH, Math.min(FM_PATCH, Math.round(v)));
+  const p = new Int8Array(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    p[i * 4] = clamp(g()); p[i * 4 + 1] = clamp(g());
+    p[i * 4 + 2] = clamp(g()); p[i * 4 + 3] = clamp(g());
+  }
+  return p;
+})();
+
+// Хайрцаг бүдгэрүүлэлт (радиус r)
+function fmBoxBlur(src, W, H, r) {
+  const IW = W + 1;
+  const integ = new Float64Array(IW * (H + 1));
+  for (let y = 1; y <= H; y++) {
+    let row = 0;
+    for (let x = 1; x <= W; x++) {
+      row += src[(y - 1) * W + x - 1];
+      integ[y * IW + x] = integ[(y - 1) * IW + x] + row;
+    }
+  }
+  const out = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+    for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+      const s = integ[y1 * IW + x1] - integ[y0 * IW + x1] - integ[y1 * IW + x0] + integ[y0 * IW + x0];
+      out[y * W + x] = s / ((y1 - y0) * (x1 - x0));
+    }
+  }
+  return out;
+}
+
+// Саарал зургаас (FM_W x FM_H) онцлог цэг ба хээ гаргана
+function fmPrepare(gray) {
+  const W = FM_W, H = FM_H, IW = W + 1;
+  const s = fmBoxBlur(gray, W, H, 1);
+  // Градиентын integral (Shi-Tomasi булангийн хариу)
+  const Ixx = new Float64Array(IW * (H + 1)), Iyy = new Float64Array(IW * (H + 1)), Ixy = new Float64Array(IW * (H + 1));
+  for (let y = 1; y <= H; y++) {
+    let rxx = 0, ryy = 0, rxy = 0;
+    const yy = y - 1;
+    for (let x = 1; x <= W; x++) {
+      const xx = x - 1;
+      let gx = 0, gy = 0;
+      if (xx > 0 && xx < W - 1 && yy > 0 && yy < H - 1) {
+        gx = s[yy * W + xx + 1] - s[yy * W + xx - 1];
+        gy = s[(yy + 1) * W + xx] - s[(yy - 1) * W + xx];
+      }
+      rxx += gx * gx; ryy += gy * gy; rxy += gx * gy;
+      const i = y * IW + x, j = (y - 1) * IW + x;
+      Ixx[i] = Ixx[j] + rxx; Iyy[i] = Iyy[j] + ryy; Ixy[i] = Ixy[j] + rxy;
+    }
+  }
+  const R = 2, M = FM_PATCH + 3;
+  const resp = new Float32Array(W * H);
+  let maxR = 0;
+  for (let y = M; y < H - M; y++) {
+    for (let x = M; x < W - M; x++) {
+      const y0 = y - R, y1 = y + R + 1, x0 = x - R, x1 = x + R + 1;
+      const box = (I) => I[y1 * IW + x1] - I[y0 * IW + x1] - I[y1 * IW + x0] + I[y0 * IW + x0];
+      const a = box(Ixx), c = box(Iyy), b = box(Ixy);
+      const h = (a - c) / 2;
+      const l = (a + c) / 2 - Math.sqrt(h * h + b * b);
+      resp[y * W + x] = l;
+      if (l > maxR) maxR = l;
+    }
+  }
+  // Тор бүрээс хамгийн хүчтэй цэгүүдийг сонгоно (тархсан байлгах)
+  const thr = maxR * 0.01;
+  const CW = W / FM_GX, CH = H / FM_GY;
+  const pts = [];
+  for (let gy = 0; gy < FM_GY; gy++) {
+    for (let gx = 0; gx < FM_GX; gx++) {
+      const cand = [];
+      for (let y = Math.max(M, gy * CH); y < Math.min(H - M, (gy + 1) * CH); y++) {
+        for (let x = Math.max(M, gx * CW); x < Math.min(W - M, (gx + 1) * CW); x++) {
+          const v = resp[y * W + x];
+          if (v <= thr) continue;
+          let isMax = true;
+          for (let dy = -2; dy <= 2 && isMax; dy++)
+            for (let dx = -2; dx <= 2; dx++)
+              if ((dx || dy) && resp[(y + dy) * W + x + dx] > v) { isMax = false; break; }
+          if (isMax) {
+            // Зөвхөн бараан бичгийн цэг (цайвар усан тэмдэг "使用 Scanner Pro"-г алгасна)
+            let mn = 255, sum = 0;
+            for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+              const g = gray[(y + dy) * W + x + dx]; sum += g; if (g < mn) mn = g;
+            }
+            if (sum / 81 - mn < FM_MINC) isMax = false;
+          }
+          if (isMax) cand.push([v, x, y]);
+        }
+      }
+      cand.sort((p, q) => q[0] - p[0]);
+      for (let k = 0; k < Math.min(FM_PER_CELL, cand.length); k++) pts.push(cand[k]);
+    }
+  }
+  // BRIEF хээ (илүү бүдгэрүүлсэн зураг дээр)
+  const s2 = fmBoxBlur(gray, W, H, 2);
+  const n = pts.length;
+  const xs = new Float32Array(n), ys = new Float32Array(n), desc = new Uint32Array(n * 8);
+  for (let k = 0; k < n; k++) {
+    const x = pts[k][1], y = pts[k][2];
+    xs[k] = x; ys[k] = y;
+    for (let i = 0; i < 256; i++) {
+      const a = s2[(y + FM_PAIRS[i * 4 + 1]) * W + x + FM_PAIRS[i * 4]];
+      const b = s2[(y + FM_PAIRS[i * 4 + 3]) * W + x + FM_PAIRS[i * 4 + 2]];
+      if (a < b) desc[k * 8 + (i >> 5)] |= (1 << (i & 31));
+    }
+  }
+  return { n, xs, ys, desc };
+}
+
+// 32 битийн тооны 1-ийн тоо
+function fmPop(v) {
+  v = v - ((v >>> 1) & 0x55555555);
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24;
+}
+
+// Хоёр зургийн таарсан цэгийн тоо (геометрээр баталгаажсан)
+function fmMatch(A, B) {
+  if (A.n < 10 || B.n < 10) return 0;
+  const ma = [], mb = [];
+  for (let i = 0; i < A.n; i++) {
+    let best = 999, second = 999, bj = -1;
+    for (let j = 0; j < B.n; j++) {
+      let d = 0;
+      for (let w = 0; w < 8; w++) d += fmPop(A.desc[i * 8 + w] ^ B.desc[j * 8 + w]);
+      if (d < best) { second = best; best = d; bj = j; }
+      else if (d < second) second = d;
+    }
+    if (best < 70 && best < second * 0.85 && fmBestIn(B, A, bj) === i) { ma.push(i); mb.push(bj); }
+  }
+  const m = ma.length;
+  if (m < 6) return 0;
+  // RANSAC: шилжилт + томруулалт + эргэлт
+  let seed = 777;
+  const rnd = (k) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % k; };
+  let bestIn = 0;
+  for (let it = 0; it < 600; it++) {
+    const p = rnd(m), q = rnd(m);
+    if (p === q) continue;
+    const ax = A.xs[ma[p]], ay = A.ys[ma[p]], bx = A.xs[ma[q]], by = A.ys[ma[q]];
+    const cx = B.xs[mb[p]], cy = B.ys[mb[p]], dx = B.xs[mb[q]], dy = B.ys[mb[q]];
+    const ux = bx - ax, uy = by - ay, vx = dx - cx, vy = dy - cy;
+    const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    if (lu < 20 || lv < 20) continue;
+    const sc = lv / lu;
+    if (sc < 0.6 || sc > 1.6) continue;
+    const th = Math.atan2(vy, vx) - Math.atan2(uy, ux);
+    const thn = Math.atan2(Math.sin(th), Math.cos(th));
+    if (Math.abs(thn) > 0.6) continue;
+    const cs = sc * Math.cos(thn), sn = sc * Math.sin(thn);
+    const tx = cx - (cs * ax - sn * ay), ty = cy - (sn * ax + cs * ay);
+    let inl = 0;
+    for (let k = 0; k < m; k++) {
+      const x = A.xs[ma[k]], y = A.ys[ma[k]];
+      const px = cs * x - sn * y + tx, py = sn * x + cs * y + ty;
+      const ex = px - B.xs[mb[k]], ey = py - B.ys[mb[k]];
+      if (ex * ex + ey * ey < 64) inl++;
+    }
+    if (inl > bestIn) bestIn = inl;
+  }
+  return bestIn;
+}
+// A-ийн i-р цэгт B-ээс хамгийн ойр цэгийн дугаар (харилцан шалгалтад)
+function fmBestIn(A, B, i) {
+  let best = 999, bj = -1;
+  for (let j = 0; j < B.n; j++) {
+    let d = 0;
+    for (let w = 0; w < 8; w++) d += fmPop(A.desc[i * 8 + w] ^ B.desc[j * 8 + w]);
+    if (d < best) { best = d; bj = j; }
+  }
+  return bj;
+}
+
+// Хоёр чиглэлд тааруулж ихийг нь авна
+function fmMatchBoth(A, B) {
+  return Math.max(fmMatch(A, B), fmMatch(B, A));
+}
+
+
+// ============================================================
+// ДОЛГИОН ЗУРАХ ([[波形]] ... [[/波形]])
+// Мөр бүр:
+//   x: 0, 5                       — t-ийн муж
+//   码元: 1 0 1 1 0                — дээр нь харуулах бит (заавал биш)
+//   阶梯: нэр = 1 0 -1 1 0 ...     — шаталсан түвшин (мужид тэнцүү хуваана)
+//   曲线: нэр = томьёо(t)          — тасралтгүй муруй
+// Томьёонд: + - * / ^ ( ), t, pi, e, sin cos tan exp sqrt abs log sign floor,
+//   sq(x) — тэгш өнцөгт долгион, code("10110", t, T) — t агшин дахь бит (0/1)
+// ============================================================
+
+// Томьёог аюулгүйгээр задлаад функц болгоно (eval ашиглахгүй)
+function waveCompile(src) {
+  const toks = [];
+  const re = /\s*(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+|"[^"]*"|[A-Za-z_][A-Za-z_0-9]*|\*\*|[-+*/^(),<>])/y;
+  let m;
+  re.lastIndex = 0;
+  while (re.lastIndex < src.length) {
+    if (/^\s*$/.test(src.slice(re.lastIndex))) break;
+    m = re.exec(src);
+    if (!m) throw new Error('танигдахгүй тэмдэгт: ' + src.slice(re.lastIndex, re.lastIndex + 8));
+    toks.push(m[1] === '**' ? '^' : m[1]);
+  }
+  let i = 0;
+  const peek = () => toks[i], next = () => toks[i++];
+  const expect = (t) => { if (next() !== t) throw new Error('"' + t + '" дутуу'); };
+  const FN = {
+    sin: Math.sin, cos: Math.cos, tan: Math.tan, exp: Math.exp, sqrt: Math.sqrt,
+    abs: Math.abs, log: Math.log, sign: Math.sign, floor: Math.floor,
+    sq: (x) => (Math.sin(x) >= 0 ? 1 : -1)
+  };
+  const CONST = { pi: Math.PI, e: Math.E };
+  // expr := term (('+'|'-') term)*
+  function expr() {
+    let a = term();
+    while (peek() === '+' || peek() === '-') {
+      const op = next(), b = term(), x = a;
+      a = op === '+' ? (t) => x(t) + b(t) : (t) => x(t) - b(t);
+    }
+    return a;
+  }
+  // term := unary (('*'|'/') unary)*
+  function term() {
+    let a = unary();
+    while (peek() === '*' || peek() === '/') {
+      const op = next(), b = unary(), x = a;
+      a = op === '*' ? (t) => x(t) * b(t) : (t) => x(t) / b(t);
+    }
+    return a;
+  }
+  // unary := '-' unary | power
+  function unary() {
+    if (peek() === '-') { next(); const a = unary(); return (t) => -a(t); }
+    if (peek() === '+') { next(); return unary(); }
+    return power();
+  }
+  // power := atom ('^' unary)?
+  function power() {
+    const a = atom();
+    if (peek() === '^') { next(); const b = unary(); return (t) => Math.pow(a(t), b(t)); }
+    return a;
+  }
+  function atom() {
+    const tk = next();
+    if (tk === undefined) throw new Error('томьёо дутуу');
+    if (tk === '(') { const a = expr(); expect(')'); return a; }
+    if (/^[\d.]/.test(tk)) { const v = parseFloat(tk); return () => v; }
+    if (tk === 't') return (t) => t;
+    if (Object.prototype.hasOwnProperty.call(CONST, tk)) { const v = CONST[tk]; return () => v; }
+    if (tk === 'code') {
+      expect('(');
+      const s = next();
+      if (!s || s[0] !== '"') throw new Error('code("0101", t, T) хэлбэртэй байх ёстой');
+      const bits = s.slice(1, -1).replace(/[^01]/g, '');
+      expect(',');
+      const x = expr();
+      expect(',');
+      const T = expr();
+      expect(')');
+      return (t) => {
+        const k = Math.floor(x(t) / T(t));
+        return k >= 0 && k < bits.length ? (bits[k] === '1' ? 1 : 0) : 0;
+      };
+    }
+    if (Object.prototype.hasOwnProperty.call(FN, tk)) {
+      const f = FN[tk];
+      expect('(');
+      const a = expr();
+      expect(')');
+      return (t) => f(a(t));
+    }
+    throw new Error('танигдахгүй үг: ' + tk);
+  }
+  const f = expr();
+  if (i < toks.length) throw new Error('илүү тэмдэгт: ' + toks.slice(i).join(' '));
+  return f;
+}
+
+// [[波形]] текстээс SVG зураг үүсгэнэ
+function waveToSvg(code) {
+  let x0 = 0, x1 = 1;
+  const rows = [];
+  let bitsLabel = null;
+  for (const raw of code.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    let mm;
+    if ((mm = line.match(/^x\s*[:：]\s*([-\d.]+)\s*[,，]\s*([-\d.]+)/i))) {
+      x0 = parseFloat(mm[1]); x1 = parseFloat(mm[2]);
+    } else if ((mm = line.match(/^码元\s*[:：]\s*(.+)$/))) {
+      bitsLabel = mm[1].trim().split(/[\s,，]+/);
+    } else if ((mm = line.match(/^阶梯\s*[:：]\s*(.*?)\s*[=＝]\s*(.+)$/))) {
+      const vals = mm[2].trim().split(/[\s,，]+/).map(Number).filter(v => !isNaN(v));
+      if (vals.length) rows.push({ name: mm[1], step: vals });
+    } else if ((mm = line.match(/^曲线\s*[:：]\s*(.*?)\s*[=＝]\s*(.+)$/))) {
+      rows.push({ name: mm[1], f: waveCompile(mm[2]) });
+    }
+  }
+  if (!rows.length) throw new Error('долгион алга');
+  if (!(x1 > x0)) throw new Error('x муж буруу');
+
+  const W = 640, LW = 110, PW = W - LW - 12, RH = 90, TOP = bitsLabel ? 26 : 8;
+  const H = TOP + rows.length * RH + 22;
+  const X = (t) => LW + (t - x0) / (x1 - x0) * PW;
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  let svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%">';
+  svg += '<rect width="100%" height="100%" fill="#ffffff"/>';
+
+  // босоо туслах шугам (бүхэл t бүрт, эсвэл бит бүрт)
+  const nGrid = bitsLabel ? bitsLabel.length : Math.min(40, Math.round(x1 - x0));
+  for (let k = 0; k <= nGrid; k++) {
+    const gx = LW + PW * k / Math.max(1, nGrid);
+    svg += '<line x1="' + gx.toFixed(1) + '" y1="' + TOP + '" x2="' + gx.toFixed(1) + '" y2="' + (TOP + rows.length * RH) +
+           '" stroke="#d1d5db" stroke-dasharray="3,3"/>';
+  }
+  if (bitsLabel) {
+    bitsLabel.forEach((b, k) => {
+      const cx = LW + PW * (k + 0.5) / bitsLabel.length;
+      svg += '<text x="' + cx.toFixed(1) + '" y="18" font-size="16" text-anchor="middle" fill="#111">' + esc(b) + '</text>';
+    });
+  }
+
+  rows.forEach((r, ri) => {
+    const y0 = TOP + ri * RH, mid = y0 + RH / 2, amp = RH * 0.38;
+    let pts = [];
+    if (r.step) {
+      const n = r.step.length, mx = Math.max(1, ...r.step.map(Math.abs));
+      for (let k = 0; k < n; k++) {
+        const xa = LW + PW * k / n, xb = LW + PW * (k + 1) / n, y = mid - r.step[k] / mx * amp;
+        pts.push([xa, y], [xb, y]);
+      }
+    } else {
+      const N = 800, ys = [];
+      for (let k = 0; k <= N; k++) {
+        const t = x0 + (x1 - x0) * k / N;
+        let v = r.f(t);
+        if (!isFinite(v)) v = 0;
+        ys.push([X(t), v]);
+      }
+      const mx = Math.max(1e-9, ...ys.map(p => Math.abs(p[1])));
+      pts = ys.map(p => [p[0], mid - p[1] / mx * amp]);
+    }
+    svg += '<line x1="' + LW + '" y1="' + mid + '" x2="' + (LW + PW) + '" y2="' + mid + '" stroke="#9ca3af"/>';
+    svg += '<text x="' + (LW - 8) + '" y="' + (mid + 5) + '" font-size="15" text-anchor="end" fill="#111">' + esc(r.name) + '</text>';
+    svg += '<polyline fill="none" stroke="#1d4ed8" stroke-width="2" points="' +
+           pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '"/>';
+  });
+  // t тэнхлэгийн тэмдэглэгээ
+  const yb = TOP + rows.length * RH + 16;
+  svg += '<text x="' + LW + '" y="' + yb + '" font-size="13" fill="#444">' + x0 + '</text>';
+  svg += '<text x="' + (LW + PW) + '" y="' + yb + '" font-size="13" text-anchor="end" fill="#444">t = ' + x1 + '</text>';
+  svg += '</svg>';
+  return svg;
+}
+
+// ============================================================
+// ЛОГИК СХЕМ ЗУРАХ ([[逻辑图]] ... [[/逻辑图]])
+// Мөр бүр:
+//   输入: A B C              — оролтууд
+//   G1 = AND(A, B)           — гарц: AND OR NOT NAND NOR XOR XNOR BUF
+//   Q = DFF(D, CLK)          — бусад нэр (DFF, JKFF, MUX ...) хайрцгаар зурагдана
+//   输出: F                  — гаралт
+// Гарцуудыг түвшнээр нь баганалж байрлуулаад, утсыг тэгш өнцгөөр татна.
+// ============================================================
+const LG_GATES = { AND: 1, OR: 1, NOT: 1, NAND: 1, NOR: 1, XOR: 1, XNOR: 1, BUF: 1 };
+
+// [[逻辑图]] текстийг задлана
+function logicParse(code) {
+  const inputs = [], outputs = [], gates = [];
+  for (const raw of code.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    let m;
+    if ((m = line.match(/^输入\s*[:：]\s*(.+)$/))) {
+      inputs.push(...m[1].split(/[\s,，]+/).filter(Boolean));
+    } else if ((m = line.match(/^输出\s*[:：]\s*(.+)$/))) {
+      outputs.push(...m[1].split(/[\s,，]+/).filter(Boolean));
+    } else if ((m = line.match(/^([A-Za-z_][\w']*)\s*[=＝]\s*([A-Za-z_][\w]*)\s*[(（](.*)[)）]\s*$/))) {
+      const args = m[3].split(/[,，]/).map(x => x.trim()).filter(Boolean);
+      gates.push({ name: m[1], fn: m[2].toUpperCase(), args });
+    }
+  }
+  if (!gates.length) throw new Error('гарц алга');
+  return { inputs, outputs, gates };
+}
+
+// Нэг гарцын тэмдгийг (x, y зүүн дээд булан, w, h) SVG болгоно
+function logicGateSvg(g, x, y, w, h) {
+  const st = 'fill="#fff" stroke="#111" stroke-width="2"';
+  const fn = g.fn;
+  const bubble = (fn === 'NAND' || fn === 'NOR' || fn === 'XNOR' || fn === 'NOT');
+  const bw = bubble ? w - 8 : w;          // бөмбөлгийг тооцсон биеийн өргөн
+  let s = '';
+  if (fn === 'AND' || fn === 'NAND') {
+    const r = h / 2;
+    s += '<path ' + st + ' d="M' + x + ',' + y + ' H' + (x + bw - r) + ' A' + r + ',' + r + ' 0 0 1 ' +
+         (x + bw - r) + ',' + (y + h) + ' H' + x + ' Z"/>';
+  } else if (fn === 'OR' || fn === 'NOR' || fn === 'XOR' || fn === 'XNOR') {
+    s += '<path ' + st + ' d="M' + x + ',' + y + ' Q' + (x + bw * 0.6) + ',' + y + ' ' + (x + bw) + ',' + (y + h / 2) +
+         ' Q' + (x + bw * 0.6) + ',' + (y + h) + ' ' + x + ',' + (y + h) +
+         ' Q' + (x + bw * 0.25) + ',' + (y + h / 2) + ' ' + x + ',' + y + ' Z"/>';
+    if (fn === 'XOR' || fn === 'XNOR') {
+      s += '<path fill="none" stroke="#111" stroke-width="2" d="M' + (x - 7) + ',' + y + ' Q' + (x - 7 + bw * 0.25) + ',' +
+           (y + h / 2) + ' ' + (x - 7) + ',' + (y + h) + '"/>';
+    }
+  } else if (fn === 'NOT' || fn === 'BUF') {
+    s += '<path ' + st + ' d="M' + x + ',' + y + ' L' + (x + bw) + ',' + (y + h / 2) + ' L' + x + ',' + (y + h) + ' Z"/>';
+  } else {
+    // Хайрцаг (триггер, MUX гэх мэт)
+    s += '<rect ' + st + ' x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3"/>';
+    s += '<text x="' + (x + w / 2 + 8) + '" y="' + (y + 15) + '" font-size="12" text-anchor="middle" fill="#111">' +
+         lgEsc(fn) + '</text>';
+    g.args.forEach((a, k) => {
+      const py = y + h * (k + 1) / (g.args.length + 1);
+      s += '<text x="' + (x + 4) + '" y="' + (py + 4) + '" font-size="10" fill="#444">' + lgEsc(a) + '</text>';
+    });
+  }
+  if (bubble) s += '<circle ' + st + ' cx="' + (x + w - 4) + '" cy="' + (y + h / 2) + '" r="4"/>';
+  return s;
+}
+
+function lgEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+// [[逻辑图]] текстээс SVG схем үүсгэнэ
+function logicToSvg(code) {
+  const { inputs, outputs, gates } = logicParse(code);
+  const byName = {};
+  gates.forEach(g => { byName[g.name] = g; });
+  // Тодорхойлогдоогүй оролтыг автоматаар оролт болгоно
+  for (const g of gates) for (const a of g.args) {
+    if (!byName[a] && !inputs.includes(a)) inputs.push(a);
+  }
+  // Түвшин (багана)
+  const level = {};
+  inputs.forEach(n => { level[n] = 0; });
+  const lv = (n, depth) => {
+    if (level[n] !== undefined) return level[n];
+    if (depth > 50 || !byName[n]) return 0;
+    level[n] = 1;                                  // эргэлт (триггерийн буцах холбоо) гацахгүй
+    level[n] = 1 + Math.max(0, ...byName[n].args.map(a => lv(a, depth + 1)));
+    return level[n];
+  };
+  gates.forEach(g => lv(g.name, 0));
+  const maxL = Math.max(1, ...gates.map(g => level[g.name]));
+
+  // Байрлал: багана бүрт эрэмбэлнэ (оролтуудынх нь дундаж өндрөөр)
+  const COLW = 140, ROWH = 76, X0 = 50, Y0 = 30;
+  const pos = {};                                   // нэр -> {x, y (гаралтын цэг), h}
+  inputs.forEach((n, k) => { pos[n] = { x: X0, y: Y0 + k * ROWH * 0.8 + 20 }; });
+  for (let L = 1; L <= maxL; L++) {
+    const col = gates.filter(g => level[g.name] === L);
+    col.forEach(g => {
+      const ys = g.args.map(a => (pos[a] ? pos[a].y : Y0));
+      g._key = ys.reduce((p, q) => p + q, 0) / Math.max(1, ys.length);
+    });
+    col.sort((p, q) => p._key - q._key);
+    let lastY = -1e9;
+    col.forEach(g => {
+      const n = Math.max(1, g.args.length);
+      const h = LG_GATES[g.fn] ? Math.max(36, n * 18) : Math.max(48, n * 22);
+      let cy = Math.max(g._key, lastY + ROWH);
+      lastY = cy;
+      const gx = X0 + L * COLW;
+      pos[g.name] = { x: gx + (LG_GATES[g.fn] ? (g.fn === 'NOT' || g.fn === 'BUF' ? 44 : 64) : 70), y: cy, h, gx,
+                      w: LG_GATES[g.fn] ? (g.fn === 'NOT' || g.fn === 'BUF' ? 44 : 64) : 70 };
+    });
+  }
+
+  // Утас (эхлээд зурна; гарцын цагаан дүүргэлт дээрээс нь дарна)
+  let wires = '', shapes = '', labels = '';
+  const fan = {};
+  for (const g of gates) for (const a of g.args) fan[a] = (fan[a] || 0) + 1;
+  for (const g of gates) {
+    const p = pos[g.name];
+    const n = g.args.length;
+    g.args.forEach((a, k) => {
+      const src = pos[a];
+      if (!src) return;
+      const ty = p.y - p.h / 2 + p.h * (k + 1) / (n + 1);
+      const tx = p.gx + (g.fn === 'OR' || g.fn === 'NOR' ? 10 : g.fn === 'XOR' || g.fn === 'XNOR' ? 4 : 0);
+      if (src.x >= p.gx) {
+        // буцах холбоо (триггерийн гаралт -> өмнөх гарц): доогуур тойруулна
+        const by = Math.max(src.y, p.y) + p.h / 2 + 18 + 6 * k;
+        wires += '<path fill="none" stroke="#111" stroke-width="1.6" d="M' + src.x + ',' + src.y + ' H' + (src.x + 14) +
+                 ' V' + by + ' H' + (p.gx - 24) + ' V' + ty + ' H' + tx + '"/>';
+      } else {
+        const midx = p.gx - 14 - 7 * k;
+        wires += '<path fill="none" stroke="#111" stroke-width="1.6" d="M' + src.x + ',' + src.y + ' H' + midx +
+                 ' V' + ty + ' H' + tx + '"/>';
+        if (fan[a] > 1) wires += '<circle cx="' + midx + '" cy="' + src.y + '" r="2.5" fill="#111"/>';
+      }
+    });
+    shapes += logicGateSvg(g, p.gx, p.y - p.h / 2, p.w, p.h);
+  }
+  // Оролтын нэр
+  inputs.forEach(n => {
+    labels += '<text x="' + (X0 - 6) + '" y="' + (pos[n].y + 5) + '" font-size="15" text-anchor="end" fill="#111">' + lgEsc(n) + '</text>';
+  });
+  // Гаралт
+  let maxX = X0 + (maxL + 1) * COLW;
+  const outs = outputs.length ? outputs : gates.filter(g => !gates.some(o => o.args.includes(g.name))).map(g => g.name);
+  outs.forEach(o => {
+    const p = pos[o];
+    if (!p) return;
+    wires += '<line x1="' + p.x + '" y1="' + p.y + '" x2="' + (p.x + 30) + '" y2="' + p.y + '" stroke="#111" stroke-width="1.6"/>';
+    labels += '<text x="' + (p.x + 8) + '" y="' + (p.y - 6) + '" font-size="15" fill="#111">' + lgEsc(o) + '</text>';
+    maxX = Math.max(maxX, p.x + 70);
+  });
+  let maxY = 0;
+  Object.values(pos).forEach(p => { maxY = Math.max(maxY, p.y + (p.h || 0) / 2 + 40); });
+  const W = Math.ceil(maxX + 10), H = Math.ceil(maxY + 10);
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%">' +
+         '<rect width="100%" height="100%" fill="#fff"/>' + wires + shapes + labels + '</svg>';
+}
+
+// [[表]] — "A | B | F" мөрүүдээс хүснэгт (эхний мөр = гарчиг)
+function tableToHtml(code) {
+  const rows = code.split('\n').map(l => l.trim()).filter(l => l && !/^[-|:\s]+$/.test(l))
+    .map(l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+  if (!rows.length) throw new Error('хүснэгт хоосон');
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  let h = '<table class="tbl"><tr>' + rows[0].map(c => '<th>' + esc(c) + '</th>').join('') + '</tr>';
+  for (const r of rows.slice(1)) h += '<tr>' + r.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>';
+  return h + '</table>';
+}
+
+// Байтуудыг base64 болгох
+function toBase64(bytes) {
+  let s = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+  }
+  return btoa(s);
+}
+
+// HTML тусгай тэмдэгтүүдийг аюулгүй болгох
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// Дэлгэц унтрахаас сэргийлэх (дэмжвэл)
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) { /* дэмжихгүй бол алгасна */ }
+}
+
+// ============================================================
+// WI-FI ХОЛБОЛТ (XIAO-тэй HTTP-ээр ярина)
+// ============================================================
+
+// Хугацаатай fetch (XIAO хариу өгөхгүй бол удаан хүлээхгүй)
+async function fetchT(url, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { return await fetch(url, { cache: 'no-store', signal: ctl.signal }); }
+  finally { clearTimeout(t); }
+}
+
+// XIAO руу тушаал явуулах: "B3" (тоолуур), "P" (зураг авах), "R" (эхлүүлэх), "S" (илгээ)
+function sendCmd(text) {
+  const c = text[0], n = text.slice(1);
+  return fetchT('/cmd?c=' + encodeURIComponent(c) + (n ? '&n=' + encodeURIComponent(n) : ''), 5000)
+    .catch(e => log('Тушаал алдаа (' + text + '): ' + e.message));
+}
+
+// Утсанд илгээгээгүй хэдэн зураг байгааг XIAO-д мэдэгдэх
+function reportCount() {
+  const n = photos.filter(p => !p.sending).length;
+  sendCmd('B' + n);
+}
+
+// Холбоо тогтсон / тасарсныг харуулна
+function setOnline(v) {
+  if (v === online) return;
+  online = v;
+  $('btnShot').disabled = !v;
+  $('btnLive').disabled = !v;
+  if (v) {
+    setStatus('Камертай холбогдсон (Wi-Fi)', 'ok');
+    log('Холбогдлоо');
+    reportCount();
+    keepAwake();
+  } else {
+    setStatus('Камертай холбоо тасарлаа — hotspot асаалттай, камер асаалттай эсэхийг шалгана уу', 'bad');
+    log('Холбоо тасарлаа');
+    $('camLine').style.display = 'none';
+    espPaused = false;
+    showCamState();
+    setProgress(null);
+  }
+}
+
+// Төлөв асуух давталт: 0.35 сек тутам. Дараалалд юм байвал шууд авна.
+async function pollLoop() {
+  for (;;) {
+    let wait = POLL_MS;
+    try {
+      const r = await fetchT('/status', 3000);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const s = await r.json();
+      pollFails = 0;
+      setOnline(true);
+      espBatch = s.bc; espQueue = s.q; espPaused = !!s.paused;
+      showBattery(s.batt, s.mv);
+      if (s.cam) {
+        const el = $('camLine');
+        el.textContent = 'Камер: ' + s.cam;
+        el.style.display = 'block';
+      }
+      const note = $('liveNote');
+      note.style.display = (liveOn && !s.cam_on) ? 'block' : 'none';
+      note.textContent = s.sleep ? '😴 Камер унтсан — ▶ товчоор сэрээнэ' : '⏸ Камер зогссон — ▶ товчоор эхлүүлнэ';
+      updateCount();
+      showCamState();
+      if (s.head) { await fetchNext(); wait = 0; }
+    } catch (e) {
+      pollFails++;
+      if (pollFails >= 3) setOnline(false);
+      else log('Төлөв: ' + (e.name === 'AbortError' ? 'хугацаа хэтэрлээ' : e.message));
+      wait = 1000;
+    }
+    await new Promise(r => setTimeout(r, wait));
+  }
+}
+
+// Дарааллын эхний элементийг (зураг эсвэл "илгээ" дохио) авч, баталгаажуулна
+async function fetchNext() {
+  setProgress(0.5);
+  const r = await fetchT('/next', 20000);
+  if (r.status === 204) { setProgress(null); return; }
+  if (!r.ok) { setProgress(null); throw new Error('next HTTP ' + r.status); }
+  const id = parseInt(r.headers.get('X-Id') || '0', 10);
+  const type = r.headers.get('X-Type');
+
+  if (type === 'send') {
+    setProgress(null);
+    await ack(id);
+    if (seen.get(id) === 'send') return;            // давхар ирсэн
+    rememberId(id, 'send');
+    log('Илгээ дохио ирлээ (' + (r.headers.get('X-Count') || '?') + ' зураг)');
+    solve();
+    return;
+  }
+
+  setStatus('Зураг хүлээн авч байна…', 'ok');
+  const buf = new Uint8Array(await r.arrayBuffer());
+  setProgress(null);
+  const want = (parseInt(r.headers.get('X-Crc') || '0', 10) >>> 0);
+  const crc = crc32(buf);
+  if (want && crc !== want) {                       // гэмтэлтэй ирсэн -> баталгаажуулахгүй, дахин ирнэ
+    log('Зураг #' + id + ' CRC таарсангүй -> дахин авна');
+    return;
+  }
+  await ack(id);
+  if (seen.get(id) === crc) return;                 // өмнө нь хүлээж авсан
+  rememberId(id, crc);
+
+  const blob = new Blob([buf], { type: 'image/jpeg' });
+  const photo = { id, crc, bytes: buf, url: URL.createObjectURL(blob), sending: false, fm: null };
+  photos.push(photo);
+  setStatus('Зураг #' + id + ' ирлээ (' + Math.round(buf.length / 1024) + ' КБ)', 'ok');
+  renderThumbs();
+  reportCount();
+  dedupeChain = dedupeChain.then(() => checkDuplicate(photo)).catch(e => log('Давхар шалгалт: ' + e.message));
+}
+
+// XIAO-д "хүлээж авлаа" гэж хэлнэ (тэгэхэд л XIAO устгана)
+async function ack(id) {
+  const r = await fetchT('/ack?id=' + id, 5000);
+  if (!r.ok) throw new Error('ack HTTP ' + r.status);
+}
+
+// id-г санах (сүүлийн 30-г хадгална)
+function rememberId(id, val) {
+  seen.set(id, val);
+  if (seen.size > 30) seen.delete(seen.keys().next().value);
+}
+
+// Шууд дүрсийг нээх / хаах (XIAO-гийн 81-р порт)
+function setLive(on) {
+  liveOn = on;
+  $('liveBox').style.display = on ? 'block' : 'none';
+  $('btnLive').textContent = on ? '👁 Шууд дүрс хаах' : '👁 Шууд дүрс';
+  $('liveImg').src = on ? ('http://' + location.hostname + ':81/stream?t=' + Date.now()) : 'data:,';
+  if (on) sendCmd('R');                             // зогссон бол камерыг эхлүүлнэ
+}
+
+// ============================================================
+// ДАВХАР ХУУДАС ХАСАХ
+// ============================================================
+let dedupeChain = Promise.resolve();
+
+// JPEG-ийг 640x480 саарал болгоно
+async function photoToGray(p) {
+  const img = await new Promise((ok, bad) => {
+    const im = new Image();
+    im.onload = () => ok(im);
+    im.onerror = () => bad(new Error('зураг уншигдсангүй'));
+    im.src = p.url;
+  });
+  const cv = document.createElement('canvas');
+  cv.width = FM_W; cv.height = FM_H;
+  const cx = cv.getContext('2d');
+  cx.drawImage(img, 0, 0, FM_W, FM_H);
+  const d = cx.getImageData(0, 0, FM_W, FM_H).data;
+  const g = new Uint8Array(FM_W * FM_H);
+  for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+  return g;
+}
+
+// Шинэ зургийг бусадтай нь харьцуулаад нэг хуудас бол тодыг нь (том JPEG) үлдээнэ
+async function checkDuplicate(p) {
+  if (!DEDUPE_ON || !photos.includes(p)) return;
+  p.fm = fmPrepare(await photoToGray(p));
+  for (const o of photos.slice()) {
+    if (o === p || !o.fm || !photos.includes(p)) continue;
+    const inl = fmMatchBoth(p.fm, o.fm);
+    log('Зураг #' + p.id + ' ~ #' + o.id + ': ' + inl + ' цэг таарлаа');
+    if (inl < FM_SAME_INLIERS) continue;
+    // Нэг хуудас: илгээгдэж буй, эсвэл илүү тод нь үлдэнэ
+    const keepOld = o.sending || o.bytes.length >= p.bytes.length;
+    const drop = keepOld ? p : o;
+    if (drop.sending) continue;
+    URL.revokeObjectURL(drop.url);
+    if (keepOld) {
+      photos.splice(photos.indexOf(p), 1);           // шинийг хасна
+    } else {
+      photos.splice(photos.indexOf(p), 1);           // шинийг хуучны байранд нь тавина
+      photos[photos.indexOf(o)] = p;
+    }
+    setStatus('Давхар хуудас олдлоо — ' + (keepOld ? 'шинийг' : 'хуучныг') + ' хаслаа', 'ok');
+    renderThumbs();
+    reportCount();
+    if (keepOld) return;
+  }
+}
+
+// ============================================================
+// ЖИЖИГ ЗУРГУУД
+// ============================================================
+
+// Тоо харуулах
+function updateCount() {
+  const n = photos.length;
+  let s = 'Зураг: ' + n + '/' + MAX_PHOTOS;
+  if (espQueue > 0) s += '  (камерт ' + espQueue + ' хүлээгдэж байна)';
+  $('count').textContent = s;
+  $('btnSolve').disabled = busy || photos.filter(p => !p.sending).length === 0;
+  $('btnClear').disabled = busy || n === 0;
+}
+
+// Камер зогссон үед: том "Үргэлжлүүлэн зураг авах" товчийг харуулна.
+// Камерт дамжуулж дуусаагүй зураг байвал "ирмэгц AI руу явна" гэж мэдэгдэнэ.
+function showCamState() {
+  const show = online && espPaused;
+  $('btnResume').style.display = show ? 'block' : 'none';
+  const el = $('camState');
+  if (show && espQueue > 0) {
+    el.textContent = '📤 Үлдсэн ' + espQueue + ' зураг ирмэгц AI руу автоматаар явна…';
+    el.style.display = 'block';
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+// Жижиг зургуудыг дахин зурах
+function renderThumbs() {
+  const box = $('thumbs');
+  box.innerHTML = '';
+  photos.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'th' + (p.sending ? ' sending' : '');
+    d.innerHTML = '<img src="' + p.url + '"><span class="n">' + (i + 1) + '</span>';
+    d.onclick = () => openViewer(photos.map(q => q.url), i);   // дарвал томоор харна
+    if (!p.sending) {
+      const x = document.createElement('button');
+      x.className = 'x';
+      x.textContent = '✕';
+      x.onclick = (ev) => { ev.stopPropagation(); removePhoto(p.id); };
+      d.appendChild(x);
+    }
+    box.appendChild(d);
+  });
+  updateCount();
+}
+
+// Нэг зургийг устгах
+function removePhoto(id) {
+  const i = photos.findIndex(p => p.id === id && !p.sending);
+  if (i < 0) return;
+  URL.revokeObjectURL(photos[i].url);
+  photos.splice(i, 1);
+  renderThumbs();
+  reportCount();
+}
+
+// Илгээгээгүй бүх зургийг устгах
+function clearPhotos() {
+  photos.filter(p => !p.sending).forEach(p => URL.revokeObjectURL(p.url));
+  photos = photos.filter(p => p.sending);
+  renderThumbs();
+  reportCount();
+}
+
+// ============================================================
+// AI ХҮСЭЛТ
+// ============================================================
+
+// Зургийн тодролыг сайжруулна: хар цагаан болгоод, хамгийн бараан/цайвар 1%-аар
+// тодролыг сунгана (саарал бүдэг цаасыг цагаан, текстийг хар болгоно).
+// Алдаа гарвал анхны зургийг буцаана.
+async function enhanceToBase64(bytes) {
+  if (!ENHANCE_IMAGES) return toBase64(bytes);
+  try {
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    const img = await new Promise((ok, bad) => {
+      const im = new Image();
+      im.onload = () => ok(im);
+      im.onerror = () => bad(new Error('зураг уншигдсангүй'));
+      im.src = url;
+    });
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d');
+    cx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    const id = cx.getImageData(0, 0, w, h);
+    const d = id.data;
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < d.length; i += 4) {
+      const y = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+      d[i] = y;               // гэрэлтэлтийг түр хадгална
+      hist[y]++;
+    }
+    const total = w * h;
+    let lo = 0, hi = 255, acc = 0;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * 0.01) { lo = v; break; } }
+    acc = 0;
+    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.01) { hi = v; break; } }
+    if (hi - lo < 20) return toBase64(bytes);   // бараг нэг өнгөтэй бол хэвээр нь
+    const lut = new Uint8Array(256);
+    for (let v = 0; v < 256; v++) {
+      const t = Math.round((v - lo) * 255 / (hi - lo));
+      lut[v] = t < 0 ? 0 : t > 255 ? 255 : t;
+    }
+    for (let i = 0; i < d.length; i += 4) {
+      const v = lut[d[i]];
+      d[i] = v; d[i + 1] = v; d[i + 2] = v;
+    }
+    cx.putImageData(id, 0, 0);
+    const dataUrl = cv.toDataURL('image/jpeg', 0.9);
+    cv.width = 1; cv.height = 1;                  // санах ойг чөлөөлнө
+    const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+    return b64.length > 100 ? b64 : toBase64(bytes);
+  } catch (e) {
+    log('Тодрол сайжруулж чадсангүй: ' + e.message);
+    return toBase64(bytes);
+  }
+}
+
+// SSE ("data: {...}") мөрүүдийг уншиж, AI-ийн бичсэн текстийг нэмнэ
+function parseSSELines(lines, state) {
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line.startsWith('data:')) continue;
+    const s = line.slice(5).trim();
+    if (s === '[DONE]') { state.done = true; continue; }
+    let j;
+    try { j = JSON.parse(s); } catch (e) { continue; }
+    if (j.error) throw new Error(j.error.message || 'AI алдаа');
+    const ch = j.choices && j.choices[0];
+    const c = ch && ch.delta && ch.delta.content;
+    if (typeof c === 'string') state.text += c;
+    const r = ch && ch.delta && ch.delta.reasoning_content;   // бодох горимын бодолт (харуулахгүй)
+    if (typeof r === 'string') state.thinking = (state.thinking || 0) + r.length;
+  }
+}
+
+// Нэг удаагийн AI хүсэлт (урсгалаар). Хариуны текстийг буцаана.
+async function requestAI(key, content, onText, onThink, thinking) {
+  if (thinking === undefined) thinking = THINKING;
+  const ctrl = new AbortController();
+  let idleTimer = null;
+  const kick = () => {                       // өгөгдөл ирэх бүрд хугацааг сунгана
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => ctrl.abort(), API_IDLE_TIMEOUT_MS);
+  };
+  const totalTimer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
+  kick();
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify({
+        model: MODEL,
+        stream: true,
+        enable_thinking: thinking,
+        ...(thinking ? { thinking_budget: THINKING_BUDGET } : {}),
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content }
+        ]
+      }),
+      signal: ctrl.signal
+    });
+    kick();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const m = (data.error && data.error.message) || data.message || ('HTTP ' + res.status);
+      const err = new Error(m);
+      err.http = true;
+      throw err;
+    }
+    const state = { text: '', done: false };
+    if (res.body && res.body.getReader) {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        kick();
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split('\n');
+        buf = parts.pop();
+        const before = state.text.length;
+        parseSSELines(parts, state);
+        if (state.text.length !== before) onText(state.text);
+        else if (state.thinking && onThink) onThink(state.thinking);
+      }
+      if (buf) parseSSELines([buf], state);
+    } else {
+      // Урсгал дэмжихгүй хөтөч: бүгдийг нэг дор уншина
+      parseSSELines((await res.text()).split('\n'), state);
+    }
+    if (!state.text) throw new Error('Хоосон хариу ирлээ');
+    return state.text;
+  } finally {
+    clearTimeout(idleTimer);
+    clearTimeout(totalTimer);
+  }
+}
+
+// Бүх зургийг нэг хүсэлтээр qwen3-vl-plus руу явуулна
+async function solve() {
+  if (busy) { log('AI хүсэлт аль хэдийн явж байна'); return; }
+  const batch = photos.filter(p => !p.sending).slice(0, MAX_PHOTOS);
+  if (batch.length === 0) { setStatus('Илгээх зураг алга', 'bad'); return; }
+
+  const key = localStorage.getItem(KEY_NAME);
+  if (!key) {
+    setStatus('API түлхүүр алга. Тохиргоо хэсэгт оруулна уу.', 'bad');
+    document.querySelector('details').open = true;
+    return;
+  }
+
+  busy = true;
+  batch.forEach(p => { p.sending = true; });
+  renderThumbs();
+  reportCount();
+  $('answer').innerHTML = '';
+  setReaderPhotos(batch.map(p => p.url));
+  openReader();
+  const t0 = Date.now();
+
+  try {
+    // 1) Зургуудыг тодруулж бэлдэнэ
+    const content = [];
+    for (let i = 0; i < batch.length; i++) {
+      $('ainfo').textContent = 'Зураг бэлдэж байна ' + (i + 1) + '/' + batch.length + '…';
+      const b64 = await enhanceToBase64(batch[i].bytes);
+      content.push({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64 } });
+    }
+    content.push({ type: 'text', text: '共' + batch.length + '张图片，请按要求解答。' });
+    const kb = Math.round(content.reduce((s, c) => s + (c.image_url ? c.image_url.url.length : 0), 0) * 0.75 / 1024);
+    log('Илгээх хэмжээ ~' + kb + ' КБ');
+
+    // 2) AI руу явуулна. Сүлжээ тасрах/хэт удах алдаа гарвал нэг удаа дахин оролдоно —
+    //    хоёр дахь удаад бодох горимгүйгээр (хурдан) явуулна.
+    let text = null;
+    for (let attempt = 1; attempt <= 2 && text === null; attempt++) {
+      const think = attempt === 1 ? THINKING : false;
+      $('ainfo').textContent = batch.length + ' зураг AI руу явж байна…' +
+        (attempt > 1 ? ' (⚡ дахин оролдлого, хурдан горим)' : '');
+      let gotAny = false;
+      try {
+        text = await requestAI(key, content, (partial) => {
+          gotAny = true;
+          $('ainfo').textContent = 'AI бичиж байна… ' + Math.round((Date.now() - t0) / 1000) + ' сек';
+          $('answer').innerHTML = escapeHtml(partial).replace(/\n/g, '<br>');
+        }, () => {
+          gotAny = true;
+          $('ainfo').textContent = '🧠 AI бодож байна… ' + Math.round((Date.now() - t0) / 1000) + ' сек';
+        }, think);
+      } catch (e) {
+        // HTTP алдаа (түлхүүр буруу гэх мэт) бол дахин оролдохгүй. Сүлжээ тасрах, хугацаа хэтрэх бол дахин.
+        const net = !e.http;
+        log('AI оролдлого ' + attempt + ': ' + (e.name || '') + ' ' + e.message +
+            ' (' + Math.round((Date.now() - t0) / 1000) + ' сек)');
+        if (!net || attempt === 2) throw e;
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
+
+    const sec = Math.round((Date.now() - t0) / 1000);
+    const info = batch.length + ' зураг · ' + sec + ' сек · ' + new Date().toTimeString().slice(0, 5);
+    showAnswer(text, info);
+    try { localStorage.setItem('last_answer', JSON.stringify({ text, info })); } catch (e) {}
+    addHistory(text, info);
+    $('lastCard').style.display = 'block';
+
+    // Амжилттай: илгээсэн зургуудыг жагсаалтаас хасна. Харин хариун дээрх 📷 товчоор
+    // харж болохоор URL-уудыг дараагийн хариу хүртэл хадгална (өмнөх багцынхыг чөлөөлнө).
+    lastSentUrls.forEach(u => { if (!batch.some(p => p.url === u)) URL.revokeObjectURL(u); });
+    lastSentUrls = batch.map(p => p.url);
+    photos = photos.filter(p => !batch.includes(p));
+    setStatus('Хариу ирлээ', 'ok');
+  } catch (e) {
+    const sec = Math.round((Date.now() - t0) / 1000);
+    const msg = (e.name === 'AbortError' ? 'Хугацаа хэтэрлээ' : e.message) + ' (' + sec + ' сек)';
+    $('ainfo').textContent = 'Алдаа: ' + msg + ' — зургууд хадгалагдсан, "Илгээх"-ийг дахин дарна уу.';
+    setStatus('AI алдаа: ' + msg, 'bad');
+    log('AI алдаа: ' + msg);
+    batch.forEach(p => { p.sending = false; });
+  } finally {
+    busy = false;
+    renderThumbs();
+    reportCount();
+  }
+}
+
+// graph/flowchart кодын эхлэлийг танина
+const GRAPH_HEAD_RE = /^\s*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i;
+
+// Хариуг томьёотой нь харуулна
+function showAnswer(text, info) {
+  $('ainfo').textContent = info || '';
+  let t = text.replace(/\r/g, '');
+  // \`\`\`mermaid ... \`\`\` эсвэл \`\`\` дотор graph код ирвэл [[图]] болгоно
+  t = t.replace(/```[ \t]*(mermaid)?[ \t]*\n([\s\S]*?)```/gi, (m, mm, body) =>
+    (mm || GRAPH_HEAD_RE.test(body)) ? '[[图]]\n' + body + '\n[[/图]]' : m);
+  // [[图]] ... [[/图]] хэсгийг түр гаргаж авна (дараа нь зургаар зурна)
+  const figs = [];
+  t = t.replace(/\[\[(图|波形|SVG|逻辑图|表|代码)\]\]([\s\S]*?)\[\[\/\1\]\]/g, (m, kind, code) => {
+    figs.push({ kind, code: code.replace(/```[a-z]*/gi, '').trim() });
+    return '@@FIG' + (figs.length - 1) + '@@';
+  });
+  // Ямар ч тэмдэггүй "graph LR" ... мөрүүд ирвэл тэдгээрийг ч зураг болгоно
+  t = t.replace(/(^|\n)[ \t]*((?:graph|flowchart)[ \t]+(?:TD|TB|LR|RL|BT)\b[^\n]*(?:\n[ \t]*[^\n]*(?:-->|---|==>|-\.->|\(\(|\[|\{)[^\n]*)+)/g,
+    (m, pre, code) => {
+      figs.push({ kind: '图', code: code.trim() });
+      return pre + '@@FIG' + (figs.length - 1) + '@@';
+    });
+  // \[ ... \] доторх мөр шилжилтийг зайгаар солино (томьёо тасрахгүй)
+  t = t.replace(/\\\[([\s\S]*?)\\\]/g, (m, inner) => '\\[' + inner.replace(/\n/g, ' ') + '\\]');
+  t = t.replace(/\$\$([\s\S]*?)\$\$/g, (m, inner) => '$$' + inner.replace(/\n/g, ' ') + '$$');
+  let html = escapeHtml(t)
+    .replace(/\*\*(.+?)\*\*/g, '$1')                       // Markdown тодруулгыг арилгана
+    .replace(/^#+\s*/gm, '')
+    .replace(/【([^】]+)】/g, '<div class="sec">【$1】</div>')
+    .replace(/^\s*([一二三四五六七八九十]+[、.．][^\n]*)$/gm, '<div class="sub">$1</div>')  // 大题名称
+    .replace(/\n/g, '<br>')
+    .replace(/(<\/div>)<br>/g, '$1')
+    .replace(/@@FIG(\d+)@@(<br>)?/g, '<div class="fig" data-fig="$1"></div>');
+  const el = $('answer');
+  el.innerHTML = html;
+  typeset(el);
+  if (figs.length) drawFigures(el, figs);
+}
+
+// Mermaid сангийн ачаалалт (хэрэгтэй үед л)
+let mermaidLoading = null;
+function loadMermaid() {
+  if (window.mermaid) return Promise.resolve(window.mermaid);
+  if (mermaidLoading) return mermaidLoading;
+  const urls = [
+    'https://cdn.bootcdn.net/ajax/libs/mermaid/10.9.0/mermaid.min.js',
+    'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js',
+    'https://unpkg.com/mermaid@10.9.1/dist/mermaid.min.js'
+  ];
+  mermaidLoading = new Promise((ok, bad) => {
+    const tryAt = (i) => {
+      if (i >= urls.length) { mermaidLoading = null; bad(new Error('Mermaid ачаалагдсангүй')); return; }
+      const sc = document.createElement('script');
+      sc.src = urls[i];
+      sc.onload = () => {
+        if (!window.mermaid) { tryAt(i + 1); return; }
+        window.mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict',
+                                    flowchart: { useMaxWidth: true } });
+        ok(window.mermaid);
+      };
+      sc.onerror = () => tryAt(i + 1);
+      document.head.appendChild(sc);
+    };
+    tryAt(0);
+  });
+  return mermaidLoading;
+}
+
+// Хариун дахь зургийн хэсгүүдийг зурна:
+//   [[图]]   -> Mermaid (мод, граф, блок схем)
+//   [[波形]] -> waveToSvg (долгион, дохио)
+//   [[逻辑图]] -> logicToSvg (логик схем: гарц, триггер)
+//   [[表]]   -> tableToHtml (үнэний хүснэгт, Карногийн карт)
+//   [[代码]] -> програмын код (догол мөрийг хадгална, хуулах товчтой)
+//   [[SVG]]  -> AI-ийн зурсан SVG (хэлхээ гэх мэт), <img>-ээр харуулна (скрипт ажиллахгүй)
+// Зурж чадахгүй бол кодыг нь текстээр харуулна.
+// Mermaid ачаалагдахгүй эсвэл алдаа гарвал энгийн "graph" кодыг өөрсдөө SVG болгож зурна.
+// Дэмжих зүйл: graph TD/LR, A((текст)) A(текст) A[текст] A{текст}, -->, ---, ==>, -.->,
+// A -->|шошго| B, A -- шошго --> B, гинжин холбоос (A --> B --> C), өөр рүүгээ буцах сум.
+// Мод бол давхаргаар, бусад (төлөвийн диаграм гэх мэт) бол тойргоор байрлуулна.
+function simpleGraphToSvg(code) {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const lines = code.replace(/\r/g, '').split(/\n|;/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length) throw new Error('хоосон граф');
+  const head = lines[0].match(/^(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i);
+  if (!head) throw new Error('graph мөр алга');
+  const dir = head[2].toUpperCase();
+  const nodes = new Map();           // id -> {id, label, shape}
+  const order = [];
+  const edges = [];                  // {a, b, label, directed}
+  const nodeRe = /^([A-Za-z0-9_\u4e00-\u9fa5]+)\s*(\(\((.*?)\)\)|\(\[(.*?)\]\)|\[\[(.*?)\]\]|\[(.*?)\]|\((.*?)\)|\{(.*?)\})?/;
+  const arrowRe = /^(<?-{2,}>|<?={2,}>|-\.+->|-{3,}|={3,}|--\s+([^-|>][^>]*?)\s+-->|-{2}\s+([^-|>][^>]*?)\s+-{3})\s*(\|([^|]*)\|)?/;
+  function addNode(m) {
+    const id = m[1];
+    const label = m[3] ?? m[4] ?? m[5] ?? m[6] ?? m[7] ?? m[8];
+    const shape = m[3] !== undefined ? 'circle' : m[8] !== undefined ? 'diamond' : 'rect';
+    if (!nodes.has(id)) { nodes.set(id, { id, label: id, shape: 'rect', set: false }); order.push(id); }
+    const n = nodes.get(id);
+    if (label !== undefined && !n.set) { n.label = label.replace(/^["']|["']$/g, ''); n.shape = shape; n.set = true; }
+    return id;
+  }
+  for (const raw of lines.slice(1)) {
+    if (/^(classDef|class|style|linkStyle|subgraph|end|direction|%%)/i.test(raw)) continue;
+    let s = raw, m = s.match(nodeRe);
+    if (!m) continue;
+    let prev = addNode(m);
+    s = s.slice(m[0].length).trim();
+    while (s.length) {
+      const a = s.match(arrowRe);
+      if (!a) break;
+      const label = (a[5] ?? a[2] ?? a[3] ?? '').trim();
+      const directed = />/.test(a[1]);
+      s = s.slice(a[0].length).trim();
+      const n2 = s.match(nodeRe);
+      if (!n2) break;
+      const next = addNode(n2);
+      edges.push({ a: prev, b: next, label, directed });
+      prev = next;
+      s = s.slice(n2[0].length).trim();
+    }
+  }
+  if (!nodes.size) throw new Error('орой алга');
+  if (nodes.size > 30) throw new Error('хэт олон орой');
+
+  // Хэмжээ: текстийн уртаас
+  const tw = t => { let w = 0; for (const ch of String(t)) w += /[\u0000-\u00ff]/.test(ch) ? 8.5 : 15; return w; };
+  for (const n of nodes.values()) {
+    const w = tw(n.label);
+    if (n.shape === 'circle') { n.r = Math.max(22, w / 2 + 10); n.hw = n.hh = n.r; }
+    else if (n.shape === 'diamond') { n.hw = w / 2 + 26; n.hh = 24; }
+    else { n.hw = w / 2 + 14; n.hh = 18; }
+  }
+
+  // Мод эсэх: эцэг нь нэгээс ихгүй, эргэлтгүй, нэг үндэстэй
+  const parents = new Map(), kids = new Map();
+  for (const id of order) { parents.set(id, []); kids.set(id, []); }
+  for (const e of edges) if (e.a !== e.b) { parents.get(e.b).push(e.a); kids.get(e.a).push(e.b); }
+  const roots = order.filter(id => parents.get(id).length === 0);
+  let isTree = edges.length > 0 && roots.length === 1 && order.every(id => parents.get(id).length <= 1);
+  if (isTree) {
+    const seenT = new Set(), st = [roots[0]];
+    while (st.length) { const x = st.pop(); if (seenT.has(x)) { isTree = false; break; } seenT.add(x); st.push(...kids.get(x)); }
+    if (seenT.size !== order.length) isTree = false;
+  }
+  const vertical = dir === 'TD' || dir === 'TB' || dir === 'BT';
+
+  if (isTree) {
+    // Навч бүрт нэг байрлал өгч, эцгийг хүүхдүүдийн дунд тавина
+    let leaf = 0;
+    const depth = new Map();
+    const place = (id, d) => {
+      depth.set(id, d);
+      const ks = kids.get(id);
+      if (!ks.length) { nodes.get(id).slot = leaf++; return; }
+      ks.forEach(k => place(k, d + 1));
+      const sl = ks.map(k => nodes.get(k).slot);
+      nodes.get(id).slot = (Math.min(...sl) + Math.max(...sl)) / 2;
+    };
+    place(roots[0], 0);
+    const gap = Math.max(70, ...[...nodes.values()].map(n => n.hw * 2 + 20));
+    for (const n of nodes.values()) {
+      const along = n.slot * gap, across = depth.get(n.id) * 95;
+      if (vertical) { n.x = along; n.y = dir === 'BT' ? -across : across; }
+      else { n.x = dir === 'RL' ? -across : across; n.y = along * 0.7; }
+    }
+  } else {
+    // Тойрог дээр байрлуулна (төлөвийн диаграм, ерөнхий граф)
+    const N = order.length;
+    const maxW = Math.max(...[...nodes.values()].map(n => n.hw));
+    const R = N === 1 ? 0 : Math.max(90, (N * (maxW * 2 + 50)) / (2 * Math.PI));
+    order.forEach((id, i) => {
+      const ang = N === 2 ? Math.PI * i : -Math.PI / 2 + (2 * Math.PI * i) / N;
+      const n = nodes.get(id);
+      n.x = R * Math.cos(ang); n.y = R * Math.sin(ang);
+    });
+  }
+
+  // Хүрээ
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const n of nodes.values()) {
+    minX = Math.min(minX, n.x - n.hw); maxX = Math.max(maxX, n.x + n.hw);
+    minY = Math.min(minY, n.y - n.hh - 40); maxY = Math.max(maxY, n.y + n.hh);
+  }
+  const pad = 30;
+  const W = Math.ceil(maxX - minX + pad * 2), H = Math.ceil(maxY - minY + pad * 2);
+  const ox = pad - minX, oy = pad - minY;
+
+  // Оройн хилээр зураасыг тайрна
+  const clip = (n, dx, dy) => {
+    const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+    if (n.shape === 'circle') return [n.x + ux * n.r, n.y + uy * n.r];
+    const t = n.shape === 'diamond'
+      ? 1 / (Math.abs(ux) / n.hw + Math.abs(uy) / n.hh)
+      : Math.min(n.hw / (Math.abs(ux) || 1e-9), n.hh / (Math.abs(uy) || 1e-9));
+    return [n.x + ux * t, n.y + uy * t];
+  };
+  const pairKey = (a, b) => a + '\u0001' + b;
+  const pairs = new Set(edges.map(e => pairKey(e.a, e.b)));
+
+  let out = '';
+  // Сумны үзүүр: (x,y) цэгт, (tx,ty) чиглэлтэй гурвалжин (marker ашиглахгүй — бүх хөтөч дээр ижил харагдана)
+  const arrowHead = (x, y, tx, ty) => {
+    const L = Math.hypot(tx, ty) || 1, ux = tx / L, uy = ty / L, s = 11, w = 5;
+    const bx = x - ux * s, by = y - uy * s;
+    return '<polygon points="' + [[x, y], [bx - uy * w, by + ux * w], [bx + uy * w, by - ux * w]]
+      .map(p => (p[0] + ox).toFixed(1) + ',' + (p[1] + oy).toFixed(1)).join(' ') + '" fill="#111"/>';
+  };
+  const labelBox = (x, y, t) => {
+    if (!t) return '';
+    const w = tw(t) + 8;
+    return '<rect x="' + (x - w / 2).toFixed(1) + '" y="' + (y - 11).toFixed(1) + '" width="' + w.toFixed(1) + '" height="20" rx="4" fill="#fff" opacity="0.9"/>' +
+           '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" font-size="14" text-anchor="middle" fill="#b91c1c">' + esc(t) + '</text>';
+  };
+  for (const e of edges) {
+    const A = nodes.get(e.a), B = nodes.get(e.b);
+    const mk = '';
+    if (e.a === e.b) {
+      // Өөр рүүгээ буцах сум: оройн дээгүүр гогцоо
+      const x = A.x + ox, y = A.y + oy - A.hh;
+      out += '<path d="M' + (x - 10) + ',' + y + ' C' + (x - 30) + ',' + (y - 45) + ' ' + (x + 30) + ',' + (y - 45) + ' ' + (x + 10) + ',' + y + '" fill="none" stroke="#111" stroke-width="1.6"/>';
+      if (e.directed) out += arrowHead(x + 10 - ox, y - oy, -20, 45);
+      out += labelBox(x, y - 40, e.label);
+      continue;
+    }
+    const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy) || 1;
+    const both = pairs.has(pairKey(e.b, e.a));
+    const bend = both ? 22 : 0;                           // хоёр чиглэлтэй бол нумруулна
+    const nx = -dy / L, ny = dx / L;
+    const cx = (A.x + B.x) / 2 + nx * bend, cy = (A.y + B.y) / 2 + ny * bend;
+    const [x1, y1] = clip(A, cx - A.x, cy - A.y);
+    const [x2, y2] = clip(B, cx - B.x, cy - B.y);
+    if (bend) {
+      out += '<path d="M' + (x1 + ox).toFixed(1) + ',' + (y1 + oy).toFixed(1) + ' Q' + (cx + ox).toFixed(1) + ',' + (cy + oy).toFixed(1) + ' ' +
+             (x2 + ox).toFixed(1) + ',' + (y2 + oy).toFixed(1) + '" fill="none" stroke="#111" stroke-width="1.6"/>';
+      if (e.directed) out += arrowHead(x2, y2, x2 - cx, y2 - cy);
+    } else {
+      out += '<line x1="' + (x1 + ox).toFixed(1) + '" y1="' + (y1 + oy).toFixed(1) + '" x2="' + (x2 + ox).toFixed(1) + '" y2="' + (y2 + oy).toFixed(1) +
+             '" stroke="#111" stroke-width="1.6"/>';
+      if (e.directed) out += arrowHead(x2, y2, x2 - x1, y2 - y1);
+    }
+    const lx = (x1 + x2) / 2 + nx * (bend / 2 + 12), ly = (y1 + y2) / 2 + ny * (bend / 2 + 12);
+    out += labelBox(lx + ox, ly + oy, e.label);
+  }
+  for (const n of nodes.values()) {
+    const x = n.x + ox, y = n.y + oy;
+    if (n.shape === 'circle') out += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + n.r.toFixed(1) + '" fill="#eef2ff" stroke="#111" stroke-width="1.6"/>';
+    else if (n.shape === 'diamond') out += '<polygon points="' + [[x, y - n.hh], [x + n.hw, y], [x, y + n.hh], [x - n.hw, y]].map(p => p.map(v => v.toFixed(1)).join(',')).join(' ') + '" fill="#eef2ff" stroke="#111" stroke-width="1.6"/>';
+    else out += '<rect x="' + (x - n.hw).toFixed(1) + '" y="' + (y - n.hh).toFixed(1) + '" width="' + (n.hw * 2).toFixed(1) + '" height="' + (n.hh * 2).toFixed(1) + '" rx="8" fill="#eef2ff" stroke="#111" stroke-width="1.6"/>';
+    out += '<text x="' + x.toFixed(1) + '" y="' + (y + 5).toFixed(1) + '" font-size="16" text-anchor="middle" fill="#111">' + esc(n.label) + '</text>';
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-width:' + Math.max(W, 260) + 'px;background:#fff;border-radius:6px">' + out + '</svg>';
+}
+
+let figCounter = 0;
+async function drawFigures(el, figs) {
+  const slots = el.querySelectorAll('.fig');
+  let mm = null, mmTried = false;
+  for (const slot of slots) {
+    const fig = figs[parseInt(slot.dataset.fig, 10)];
+    if (!fig) continue;
+    // AI граф кодыг [[代码]]-д хийчихсэн бол зураг болгож зурна
+    if (fig.kind === '代码' && GRAPH_HEAD_RE.test(fig.code)) fig.kind = '图';
+    try {
+      if (fig.kind === '波形') {
+        slot.innerHTML = waveToSvg(fig.code);
+      } else if (fig.kind === '逻辑图') {
+        slot.innerHTML = logicToSvg(fig.code);
+      } else if (fig.kind === '表') {
+        slot.innerHTML = tableToHtml(fig.code);
+      } else if (fig.kind === '代码') {
+        // Код: догол мөрийг хадгалж харуулна, буланд жижиг "Хуулах" товч
+        slot.className = 'fig codebox';
+        slot.innerHTML = '';
+        const btn = document.createElement('button');
+        btn.className = 'mini copybtn';
+        btn.textContent = '📋 Хуулах';
+        btn.onclick = async () => {
+          try { await navigator.clipboard.writeText(fig.code); btn.textContent = '✓ Хуулсан'; }
+          catch (e) { btn.textContent = 'Хуулж чадсангүй'; }
+          setTimeout(() => { btn.textContent = '📋 Хуулах'; }, 1500);
+        };
+        const pre = document.createElement('pre');
+        pre.className = 'code';
+        pre.textContent = fig.code;
+        slot.appendChild(btn);
+        slot.appendChild(pre);
+      } else if (fig.kind === 'SVG') {
+        const m = fig.code.match(/<svg[\s\S]*<\/svg>/i);
+        if (!m) throw new Error('SVG алга');
+        let svgText = m[0];
+        if (!/xmlns=/.test(svgText)) svgText = svgText.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+        const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+        const img = document.createElement('img');
+        img.src = url;
+        img.style.background = '#fff';
+        img.style.width = '100%';
+        img.style.borderRadius = '6px';
+        await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error('SVG буруу')); });
+        slot.innerHTML = '';
+        slot.appendChild(img);
+      } else {
+        // Эхлээд өөрсдийн энгийн зурагчаар (интернэтгүй, хурдан). Болохгүй бол Mermaid.
+        let own = null;
+        try { own = simpleGraphToSvg(fig.code); } catch (e) { log('Энгийн граф: ' + e.message + ' -> Mermaid'); }
+        if (own) { slot.innerHTML = own; continue; }
+        if (!mmTried) {
+          mmTried = true;
+          try {
+            // Сан 12 сек-д ачаалагдахгүй бол кодыг текстээр харуулна
+            mm = await Promise.race([loadMermaid(),
+              new Promise((_, bad) => setTimeout(() => bad(new Error('Mermaid ачаалах хугацаа дууслаа')), 12000))]);
+          } catch (e) { log(e.message); }
+        }
+        if (!mm) throw new Error('Mermaid сан алга');
+        const r = await mm.render('fig' + (++figCounter), fig.code);
+        slot.innerHTML = r.svg;
+      }
+    } catch (e) {
+      log('Зураг зурж чадсангүй (' + fig.kind + '): ' + e.message);
+      const pre = document.createElement('pre');
+      pre.textContent = fig.code;
+      slot.innerHTML = '';
+      slot.appendChild(pre);
+    }
+  }
+}
+
+// MathJax ачаалагдсаны дараа томьёог зурна
+function typeset(el, tries) {
+  tries = tries || 0;
+  if (window.MathJax && MathJax.typesetPromise) {
+    if (MathJax.typesetClear) MathJax.typesetClear([el]);
+    MathJax.typesetPromise([el]).catch(e => log('MathJax: ' + e.message));
+  } else if (tries < 50) {
+    setTimeout(() => typeset(el, tries + 1), 200);
+  } else {
+    log('MathJax ачаалагдсангүй');
+  }
+}
+
+// ============================================================
+// ТОХИРГОО, ҮСГИЙН ХЭМЖЭЭ
+// ============================================================
+
+// Түлхүүр байгаа эсэхийг харуулах
+function showKeyState() {
+  const k = localStorage.getItem(KEY_NAME);
+  $('keyState').textContent = k ? 'Түлхүүр хадгалагдсан ✓ (…' + k.slice(-4) + ')' : 'Түлхүүр алга';
+}
+
+// Хариуны үсгийн хэмжээ
+function setFontSize(px) {
+  px = Math.max(16, Math.min(40, px));
+  document.documentElement.style.setProperty('--afs', px + 'px');
+  try { localStorage.setItem('answer_fs', String(px)); } catch (e) {}
+}
+function getFontSize() { return parseInt(localStorage.getItem('answer_fs') || '24', 10); }
+
+// ============================================================
+// ЭХЛЭЛ
+// ============================================================
+$('btnLive').onclick = () => setLive(!liveOn);
+$('liveImg').onerror = () => { if (liveOn) setTimeout(() => { if (liveOn) $('liveImg').src = 'http://' + location.hostname + ':81/stream?t=' + Date.now(); }, 1500); };
+$('btnShot').onclick = () => sendCmd('P');       // зогссон бол эхлүүлээд зураг авна
+$('btnReaderPhotos').onclick = () => openViewer(readerPhotos, 0);
+$('btnCloseViewer').onclick = closeViewer;
+$('btnPrevPhoto').onclick = () => stepViewer(-1);
+$('btnNextPhoto').onclick = () => stepViewer(1);
+$('vimg').onclick = () => $('vbox').classList.toggle('zoom');   // дарвал томруулна / буцаана
+(() => {                                                          // хуруугаар гүйлгэх
+  let sx = 0, sy = 0;
+  $('vbox').addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  $('vbox').addEventListener('touchend', e => {
+    if ($('vbox').classList.contains('zoom')) return;             // томруулсан үед гүйлгэхгүй
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) stepViewer(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
+$('btnResume').onclick = () => sendCmd('R');     // зөвхөн эхлүүлнэ
+// Утасны "Илгээх": XIAO-д дамжиж дуусаагүй зураг байвал XIAO-гоор дамжуулж илгээнэ
+// (тэгвэл бүх зураг ирсний дараа AI руу явна). Үгүй бол шууд илгээнэ.
+$('btnSolve').onclick = () => { if (online && espQueue > 0) { sendCmd('S'); setStatus('Үлдсэн зураг ирмэгц илгээнэ…', 'ok'); } else solve(); };
+$('btnClear').onclick = () => { if (confirm('Илгээгээгүй бүх зургийг устгах уу?')) clearPhotos(); };
+$('btnBigger').onclick = () => setFontSize(getFontSize() + 2);
+$('btnSmaller').onclick = () => setFontSize(getFontSize() - 2);
+$('btnSaveKey').onclick = () => {
+  const v = $('keyInput').value.trim();
+  if (!v) return;
+  localStorage.setItem(KEY_NAME, v);
+  $('keyInput').value = '';
+  showKeyState();
+};
+$('btnLog').onclick = () => {
+  const el = $('log');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && online) keepAwake();
+});
+
+// ============================================================
+// БҮТЭН ДЭЛГЭЦИЙН ХАРИУ, ТҮҮХ, БАТАРЕЙ
+// ============================================================
+
+// Хариуг бүтэн дэлгэцээр нээнэ (доорх товчнууд санамсаргүй дарагдахгүй)
+function openReader() {
+  $('hist').style.display = 'none';
+  $('reader').style.display = 'block';
+  $('reader').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+function closeReader() {
+  $('reader').style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+// ---- Зураг томоор харах ----
+let lastSentUrls = [];          // сүүлд AI руу илгээсэн зургууд (хариун дээрх 📷 товч)
+let readerPhotos = [];          // одоо нээлттэй хариунд хамаарах зургууд
+let viewList = [], viewIdx = 0;
+
+// Хариуны дээд талын 📷 товчинд ямар зургууд харагдахыг тохируулна
+function setReaderPhotos(urls) {
+  readerPhotos = urls.slice();
+  $('btnReaderPhotos').style.display = readerPhotos.length ? '' : 'none';
+}
+
+// Зургийг бүтэн дэлгэцээр нээнэ
+function openViewer(urls, idx) {
+  if (!urls.length) return;
+  viewList = urls.slice();
+  viewIdx = Math.max(0, Math.min(idx || 0, viewList.length - 1));
+  $('viewer').style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  showViewPhoto();
+}
+function closeViewer() {
+  $('viewer').style.display = 'none';
+  $('vbox').classList.remove('zoom');
+  if ($('reader').style.display === 'none' && $('hist').style.display === 'none') document.body.style.overflow = '';
+}
+// Одоогийн зургийг харуулна
+function showViewPhoto() {
+  $('vbox').classList.remove('zoom');
+  $('vimg').src = viewList[viewIdx];
+  $('vinfo').textContent = (viewIdx + 1) + ' / ' + viewList.length;
+  $('btnPrevPhoto').disabled = viewIdx === 0;
+  $('btnNextPhoto').disabled = viewIdx === viewList.length - 1;
+}
+function stepViewer(d) {
+  const n = viewIdx + d;
+  if (n < 0 || n >= viewList.length) return;
+  viewIdx = n;
+  showViewPhoto();
+}
+
+const HIST_KEY = 'answer_history', HIST_MAX = 30;
+
+// Түүхийг уншина (шинэ нь эхэндээ)
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch (e) { return []; }
+}
+
+// Шинэ хариуг түүхэнд нэмнэ (хамгийн ихдээ 30)
+function addHistory(text, info) {
+  const h = loadHistory();
+  h.unshift({ ts: Date.now(), info: info || '', text });
+  while (h.length > HIST_MAX) h.pop();
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(h)); }
+  catch (e) {                                   // санах ой дүүрвэл хуучныг хасаад дахин оролдоно
+    h.splice(10);
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(h)); } catch (e2) { log('Түүх хадгалж чадсангүй'); }
+  }
+}
+
+// Түүхийн жагсаалтыг харуулна
+function openHistory() {
+  const box = $('histList');
+  box.innerHTML = '';
+  const h = loadHistory();
+  if (!h.length) box.innerHTML = '<div style="color:#8a96a3; padding:20px 0">Түүх хоосон байна</div>';
+  h.forEach((it) => {
+    const d = new Date(it.ts);
+    const pad = (n) => String(n).padStart(2, '0');
+    const when = (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    // эхний утгатай мөрийг товч тайлбар болгоно
+    const first = it.text.replace(/【[^】]*】/g, '').replace(/\[\[[^\]]*\]\][\s\S]*?\[\[\/[^\]]*\]\]/g, '')
+      .split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+    const div = document.createElement('div');
+    div.className = 'hitem';
+    div.innerHTML = '<div class="ht"></div><div class="hx"></div>';
+    div.querySelector('.ht').textContent = when + ' · ' + it.info.replace(/^Өмнөх хариу · /, '');
+    div.querySelector('.hx').textContent = first;
+    div.onclick = () => { showAnswer(it.text, when + ' · ' + it.info); setReaderPhotos([]); openReader(); };
+    box.appendChild(div);
+  });
+  $('reader').style.display = 'none';
+  $('hist').style.display = 'block';
+  $('hist').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+function closeHistory() {
+  $('hist').style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+// Батарейн хувийг дээд буланд харуулна (255 = мэдэгдэхгүй)
+function showBattery(pct, mv) {
+  const el = $('batt');
+  if (pct === 255 || !mv) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.textContent = (pct <= 15 ? '🪫 ' : '🔋 ') + pct + '%';
+  el.title = (mv / 1000).toFixed(2) + ' V';
+  el.classList.toggle('low', pct <= 15);
+}
+
+$('btnHist').onclick = openHistory;
+$('btnCloseHist').onclick = closeHistory;
+$('btnCloseReader').onclick = closeReader;
+$('btnOpenLast').onclick = openReader;
+$('btnHistClear').onclick = () => {
+  if (confirm('Бүх хариуны түүхийг устгах уу?')) {
+    try { localStorage.removeItem(HIST_KEY); } catch (e) {}
+    openHistory();
+  }
+};
+
+setFontSize(getFontSize());
+showKeyState();
+updateCount();
+try {
+  const last = JSON.parse(localStorage.getItem('last_answer') || 'null');
+  if (last && last.text) {
+    showAnswer(last.text, 'Өмнөх хариу · ' + (last.info || ''));
+    $('lastCard').style.display = 'block';
+  }
+} catch (e) {}
+if (location.protocol === 'https:') {
+  setStatus('Энэ хуудсыг камерын хаягаар (http://172.20.10.9) нээнэ үү', 'bad');
+} else {
+  pollLoop();
+}
+</script>
+</body>
+</html>
