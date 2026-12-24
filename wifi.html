@@ -102,14 +102,13 @@
 </div>
 
 <div class="card">
-  <div class="row">
-    <button id="btnShot" class="primary" disabled>📷 Зураг авах</button>
-    <button id="btnLive" disabled>👁 Шууд дүрс</button>
-  </div>
-  <!-- Шууд дүрс: хуудсаа байрлуулах, фокус шалгахад -->
+  <!-- Энгийн горим: шууд дүрс өөрөө асна. Бүх үйлдлийг төхөөрөмжийн товчоор хийнэ. -->
   <div id="liveBox" style="display:none"><img id="liveImg" alt=""><div id="liveNote"></div></div>
-  <!-- Илгээсний дараа камер зогсоно: энэ том товчоор дахин зураг авч эхэлнэ -->
-  <button id="btnResume" style="display:none; width:100%; margin-top:10px; padding:16px; font-size:20px; font-weight:700; background:#16a34a; color:#fff; border:none; border-radius:12px">▶ Үргэлжлүүлэн зураг авах</button>
+  <div style="margin-top:8px; font-size:15px; color:var(--dim)">Товч: <b>нэг дарах</b> = зураг · <b>2 сек дарах</b> = илгээх</div>
+  <!-- Хуучин товчнууд (нуусан — код нь ажилласаар) -->
+  <span style="display:none">
+    <button id="btnShot" disabled></button><button id="btnLive" disabled></button><button id="btnResume"></button>
+  </span>
   <!-- Камерт дамжуулж дуусаагүй зураг байвал л харуулна -->
   <div id="camState" style="display:none; margin-top:8px; font-size:16px; color:#93c5fd"></div>
   <div id="status">Камер хайж байна…</div>
@@ -120,10 +119,7 @@
 <div class="card">
   <div class="row" style="justify-content:space-between">
     <span id="count">Зураг: 0/10</span>
-    <span class="row">
-      <button id="btnSolve" class="primary" disabled>Илгээх</button>
-      <button id="btnClear" disabled>Цэвэрлэх</button>
-    </span>
+    <span style="display:none"><button id="btnSolve" disabled></button><button id="btnClear" disabled></button></span>
   </div>
   <div id="thumbs"></div>
 </div>
@@ -938,11 +934,13 @@ function setOnline(v) {
   if (v) {
     setStatus('Камертай холбогдсон (Wi-Fi)', 'ok');
     log('Холбогдлоо');
+    if ($('reader').style.display === 'none') setLive(true);   // шууд дүрс өөрөө асна
     reportCount();
     keepAwake();
   } else {
     setStatus('Камертай холбоо тасарлаа — hotspot асаалттай, камер асаалттай эсэхийг шалгана уу', 'bad');
     log('Холбоо тасарлаа');
+    if (liveOn) setLive(false);
     $('camLine').style.display = 'none';
     espPaused = false;
     showCamState();
@@ -1114,7 +1112,7 @@ function updateCount() {
 // Камерт дамжуулж дуусаагүй зураг байвал "ирмэгц AI руу явна" гэж мэдэгдэнэ.
 function showCamState() {
   const show = online && espPaused;
-  $('btnResume').style.display = show ? 'block' : 'none';
+  // Камер зогссон үед товч харуулахгүй: хариуг хаахад камер өөрөө эхэлнэ
   const el = $('camState');
   if (show && espQueue > 0) {
     el.textContent = '📤 Үлдсэн ' + espQueue + ' зураг ирмэгц AI руу автоматаар явна…';
@@ -1369,7 +1367,7 @@ async function solve() {
     showAnswer(text, info);
     try { localStorage.setItem('last_answer', JSON.stringify({ text, info })); } catch (e) {}
     addHistory(text, info);
-    $('lastCard').style.display = 'block';
+    /* сүүлийн хариуг 🕘 түүхээс нээнэ */
 
     // Амжилттай: илгээсэн зургуудыг жагсаалтаас хасна. Харин хариун дээрх 📷 товчоор
     // харж болохоор URL-уудыг дараагийн хариу хүртэл хадгална (өмнөх багцынхыг чөлөөлнө).
@@ -1797,6 +1795,7 @@ document.addEventListener('visibilitychange', () => {
 
 // Хариуг бүтэн дэлгэцээр нээнэ (доорх товчнууд санамсаргүй дарагдахгүй)
 function openReader() {
+  if (liveOn) setLive(false);                     // хариу уншиж байхад шууд дүрсийг зогсооно
   $('hist').style.display = 'none';
   $('reader').style.display = 'block';
   $('reader').scrollTop = 0;
@@ -1805,6 +1804,7 @@ function openReader() {
 function closeReader() {
   $('reader').style.display = 'none';
   document.body.style.overflow = '';
+  if (online) setLive(true);                      // хаахад камер өөрөө эхэлж, шууд дүрс асна
 }
 
 // ---- Зураг томоор харах ----
@@ -1934,7 +1934,7 @@ try {
   const last = JSON.parse(localStorage.getItem('last_answer') || 'null');
   if (last && last.text) {
     showAnswer(last.text, 'Өмнөх хариу · ' + (last.info || ''));
-    $('lastCard').style.display = 'block';
+    /* сүүлийн хариуг 🕘 түүхээс нээнэ */
   }
 } catch (e) {}
 if (location.protocol === 'https:') {
